@@ -279,6 +279,13 @@ body:has(.sitio), body:has(.comercial) { margin: 0; background: var(--f-fondo); 
 .linea-equipo__lado { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 6px; }
 .linea-equipo__lado strong { font-size: 16px; }
 .linea-equipo__lado span { font-size: 12px; color: var(--f-texto-2); }
+/* HU-14b (Chris): cambiar cantidad y fechas en «Mi cotización» */
+.linea-equipo-bloque { display: flex; flex-direction: column; gap: 8px; }
+.linea-equipo__editar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; }
+.linea-equipo__editar .paso button { width: 30px; height: 28px; font-size: 16px; }
+.linea-equipo__editar .paso output { min-width: 28px; font-size: 14px; }
+.linea-equipo__calendario { background: var(--f-blanco); border: 1px solid var(--f-borde-input); border-radius: var(--f-r-md); padding: 12px; }
+.linea-equipo__calendario small { display: block; margin-top: 8px; font-size: 12px; color: var(--f-texto-2); }
 .solicitud-nota { text-align: center; font-size: 12px; color: var(--f-tenue); }
 .agregar-otro { display: flex; justify-content: center; align-items: center; gap: 8px; border: 1px dashed #fed7aa; border-radius: var(--f-r-md); padding: 12px; color: var(--f-accion); font-weight: 600; font-size: 14px; text-decoration: none; }
 .agregar-otro:hover { background: var(--f-accion-suave); }
