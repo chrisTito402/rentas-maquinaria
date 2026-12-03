@@ -27,7 +27,7 @@ export default function PendientesEquipo({ data, hoy }) {
     for (const o of ordenes) pendientes.push({ url: ficha(u.id), texto: o.estado + ' · ' + u.id + ' · ' + o.detalle, id: u.id + '/' + o.at });
     if (u.state === 'En mantenimiento' && !ordenes.some(o => o.estado === 'En taller')) pendientes.push({ url: ficha(u.id), texto: 'Mantenimiento · ' + u.id, id: u.id });
   }
-  return <div className="home-grid"><section className="panel"><h2>Entregas y regresos</h2><p>Atrasados y próximos 7 días</p>
+  return <div className="home-grid inicio-pendientes"><section className="panel"><h2>Entregas y regresos</h2><p>Atrasados y próximos 7 días</p>
     {agenda.length ? <ul>{agenda.sort((a,b) => a.fecha.localeCompare(b.fecha)).map(a => <li key={a.url}><Link to={a.url}>{a.texto} · {a.fecha}{a.fecha < hoy ? ' · Atrasado' : ''}</Link></li>)}</ul> : <p>Sin entregas o regresos en este periodo</p>}</section>
     <section className="panel"><h2>Fallas y taller ({pendientes.length})</h2>
     {pendientes.length ? <ul>{pendientes.map(p => <li key={p.id}><Link to={p.url}>{p.texto}</Link></li>)}</ul> : <p>Sin pendientes</p>}</section></div>;
