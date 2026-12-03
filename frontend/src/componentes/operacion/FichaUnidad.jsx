@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { trabajoAbierto } from '@compartido/operacion/taller.js';
+
+import EquipmentCalendar from './EquipmentCalendar.jsx';
+import './fichaUnidad.css';
 
 const acciones = { programar: 'Programar preventivo', ingresar: 'Registrar ingreso a taller', trabajo: 'Registrar trabajo', liberar: 'Liberar equipo', baja: 'Registrar baja de la unidad' };
 
@@ -18,22 +21,23 @@ function FormularioTaller({ unidad, guardar }) {
     catch (fallo) { setError(fallo.message); }
     finally { setEnCurso(false); }
   }
-  return <section className="panel"><h2>Taller y preventivos</h2>
+  return <section className="panel ficha-taller"><h2>Taller y preventivos</h2>
     <label className="field">Movimiento<select value={accion} disabled={enCurso} onChange={e => { setAccion(e.target.value); setError(''); }}>
       <option value="">Elige una opción</option>{permitidas.map(a => <option key={a} value={a}>{acciones[a]}</option>)}</select></label>
     {accion && <form className="form-grid" key={accion} onSubmit={enviar}>
       <label className="field">Fecha<input name="date" required type="date" defaultValue={new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Hermosillo' })} /></label>
       {accion === 'ingresar' && <label className="field">Preventivo relacionado<select name="plan"><option value="">Ingreso sin cita</option>{unidad.taller?.filter(o => o.estado === 'Programado').map(o => <option key={o.at} value={o.at}>{o.fecha} · {o.detalle}</option>)}</select></label>}
-      <label className="field">{accion === 'liberar' ? 'Revisión final' : accion === 'trabajo' ? 'Trabajo realizado' : 'Motivo'}<textarea name="notes" maxLength={2000} required /></label>
+      <label className="field ficha-motivo">{accion === 'liberar' ? 'Revisión final' : accion === 'trabajo' ? 'Trabajo realizado' : 'Motivo'}<textarea name="notes" maxLength={2000} required /></label>
       {['trabajo','liberar'].includes(accion) && <label className="field">Mecánico<input name="mechanic" required maxLength={100} /></label>}
       {accion === 'baja' && <><label className="field">Revisión del mecánico<textarea name="mechanic" required maxLength={2000} /></label><label className="field">Autorización de Gerencia<input name="authorization" required maxLength={2000} /></label></>}
       {accion === 'trabajo' && <label className="field">Resultado<input name="result" required maxLength={2000} /></label>}
-      <button type="submit" className="button dark" disabled={enCurso}>Guardar movimiento</button>
+      <div className="ficha-guardar"><button type="submit" className="button dark" disabled={enCurso}>{enCurso ? 'Guardando…' : 'Guardar movimiento'}</button></div>
     </form>}{error && <p role="alert">{error}</p>}
   </section>;
 }
 
 export default function FichaUnidad({ unidad, rentas, guardar }) {
+  const navigate = useNavigate();
   const inventario = '/comercial/inventario' + useLocation().search;
   if (!unidad) return <section className="panel"><h1>No encontramos la unidad</h1><Link to={inventario}>Volver al inventario</Link></section>;
   const movimientos = rentas.flatMap(r => (r.events ?? []).map(ev => ({ ...ev, renta: r.id })));
@@ -45,8 +49,9 @@ export default function FichaUnidad({ unidad, rentas, guardar }) {
   }
   if (unidad.baja) movimientos.push({ ...unidad.baja, text: 'Baja · ' + unidad.baja.detalle + ' · ' + unidad.baja.revision + ' · Autorizó ' + unidad.baja.autorizacion });
   movimientos.sort((a, b) => b.at.localeCompare(a.at));
-  return <><Link to={inventario}>Volver al inventario</Link>
-    <header className="page-heading"><div><h1>{unidad.id}</h1><p>{unidad.name} · {unidad.model} · {unidad.state}</p><p>Serie {unidad.serial || unidad.id}</p></div></header>
+  return <div className="detalle-unidad"><Link to={inventario}>← Volver al inventario</Link>
+    <header className="page-heading"><div><h1>{unidad.name || unidad.id}</h1><p>Unidad {unidad.id}{unidad.model && <> · {unidad.model}</>}{unidad.serial && <> · Serie {unidad.serial}</>}</p></div><strong className="ficha-estado">{unidad.state}</strong></header>
+    <div className="ficha-columnas"><aside className="panel ficha-agenda"><EquipmentCalendar unit={unidad} rentals={rentas} onOpenRental={id => navigate('/comercial/rentas/' + encodeURIComponent(id))} /></aside><div className="ficha-registros">
     {guardar && !unidad.baja && <FormularioTaller unidad={unidad} guardar={guardar} />}
     <section className="panel"><h2>Movimientos de la unidad</h2>
       {!movimientos.length && <p>Sin movimientos registrados</p>}
@@ -60,5 +65,5 @@ export default function FichaUnidad({ unidad, rentas, guardar }) {
         {o.salida && <p>Salida {o.salida.fecha} · {o.salida.detalle} · {o.salida.mecanico}</p>}</article>)}
     </section><section className="panel"><h2>Rentas de la unidad</h2>
       {!rentas.length && <p>Sin rentas registradas</p>}
-      {rentas.map(r => <p key={r.id}><Link to={'/comercial/rentas/' + encodeURIComponent(r.id)}>{r.id} · {r.client} · {r.status}</Link></p>)}</section></>;
+      {rentas.map(r => <p key={r.id}><Link to={'/comercial/rentas/' + encodeURIComponent(r.id)}>{r.id} · {r.client} · {r.status}</Link></p>)}</section></div></div></div>;
 }
