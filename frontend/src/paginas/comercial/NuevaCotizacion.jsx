@@ -45,13 +45,13 @@ function Formulario() {
   const [choque, setChoque] = useState('');
 
   useEffect(() => {
-    api.get('/equipos').then(setEquipos).catch(() => setError('No se pudo cargar el catálogo de equipos.'));
+    api.get('/interno/equipos').then(setEquipos).catch(() => setError('No se pudo cargar el catálogo de equipos.'));
   }, []);
 
   function elegirEquipo(indice, equipoId) {
     cambiarLinea(indice, { equipoId, fechaInicio: '', fechaFin: '' });
     if (equipoId && !ocupados[equipoId]) {
-      api.get(`/equipos/${equipoId}/ocupadas`)
+      api.get(`/interno/equipos/${equipoId}/ocupadas`)
         .then((rangos) => setOcupados((actuales) => ({ ...actuales, [equipoId]: rangos })))
         .catch(() => {});
     }

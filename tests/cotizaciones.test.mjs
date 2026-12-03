@@ -103,15 +103,15 @@ test('HU-01b · el catálogo consulta la foto y disponibilidad guardadas en la B
   assert.deepEqual(equipos, [guardado]);
 });
 
-test('HU-01a y HU-01b · el catálogo trae foto y disponibilidad desde la BD', async (t) => {
+test('HU-01a y HU-01b · el catálogo público muestra la foto y reserva la disponibilidad para el personal', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
   const { status, datos } = await pedir('GET', '/api/equipos');
   assert.equal(status, 200);
   assert.ok(datos.length > 0);
-  for (const campo of ['id', 'nombre', 'tipo', 'modelo', 'tarifaDia', 'foto', 'disponible']) assert.ok(campo in datos[0]);
+  for (const campo of ['id', 'nombre', 'tipo', 'modelo', 'tarifaDia', 'foto']) assert.ok(campo in datos[0]);
   const { rows: [guardado] } = await query('SELECT foto, disponible FROM equipos WHERE id = $1', [datos[0].id]);
   assert.equal(datos[0].foto, guardado.foto);
-  assert.equal(datos[0].disponible, guardado.disponible);
+  assert.ok(!('disponible' in datos[0]));
 });
 
 test('HU-04 · la ficha trae características y un equipo que no existe da 404', async (t) => {
@@ -119,10 +119,9 @@ test('HU-04 · la ficha trae características y un equipo que no existe da 404',
   const { status, datos } = await pedir('GET', '/api/equipos/1');
   assert.equal(status, 200);
   assert.ok('caracteristicas' in datos);
-  assert.equal(typeof datos.disponible, 'boolean');
+  assert.ok(!('disponible' in datos));
   const { rows: [guardado] } = await query('SELECT foto, disponible FROM equipos WHERE id = 1');
   assert.equal(datos.foto, guardado.foto);
-  assert.equal(datos.disponible, guardado.disponible);
   assert.equal((await pedir('GET', '/api/equipos/999999')).status, 404);
 });
 
@@ -180,22 +179,22 @@ test('HU-13b · el servidor guarda el envío por unidad y el IVA sobre renta + e
 // HU-02a · Fechas ocupadas
 const lineaEn = (fechaInicio, fechaFin) => ({ equipoId: 3, cantidad: 1, fechaInicio, fechaFin });
 
-test('HU-02a · al aprobar se apartan las fechas y un rango que choca no se puede pedir', async (t) => {
+test('HU-02a · al aprobar se apartan las fechas y el cliente puede solicitar fechas que requieren revisión interna', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
   const primera = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-03-10', '2027-03-12')] });
   assert.equal(primera.status, 201);
   t.after(() => borrarCotizacion(primera.datos.id));
 
   // Pendiente todavía no aparta
-  assert.deepEqual((await pedir('GET', '/api/equipos/3/ocupadas')).datos.filter((o) => o.inicio.startsWith('2027-03')), []);
+  assert.deepEqual((await pedir('GET', '/api/interno/equipos/3/ocupadas')).datos.filter((o) => o.inicio.startsWith('2027-03')), []);
 
   assert.equal((await pedir('PATCH', `/api/cotizaciones/${primera.datos.id}/aprobar`)).status, 200);
-  const ocupadas = (await pedir('GET', '/api/equipos/3/ocupadas')).datos;
+  const ocupadas = (await pedir('GET', '/api/interno/equipos/3/ocupadas')).datos;
   assert.ok(ocupadas.some((o) => o.inicio === '2027-03-10' && o.fin === '2027-03-12'));
 
   const choca = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-03-12', '2027-03-14')] });
-  assert.equal(choca.status, 409);
-  assert.equal(choca.datos.error, 'Este equipo ya está rentado del 10/03/2027 al 12/03/2027.');
+  assert.equal(choca.status, 201);
+  t.after(() => borrarCotizacion(choca.datos.id));
 
   const libre = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-03-13', '2027-03-15')] });
   assert.equal(libre.status, 201);
@@ -215,8 +214,9 @@ test('HU-02a · no se aprueba una cotización cuyas fechas ya están apartadas',
   assert.equal(rows[0].estado, 'Pendiente');
 });
 
-test('HU-02a · un equipo con id inválido responde 404 en ocupadas', async () => {
-  assert.equal((await pedir('GET', '/api/equipos/abc/ocupadas')).status, 404);
+test('la agenda requiere sesión y no tiene una ruta pública', async () => {
+  assert.equal((await pedir('GET', '/api/equipos/1/ocupadas')).status, 404);
+  assert.equal((await fetch(origen + '/api/interno/equipos/1/ocupadas')).status, 401);
 });
 
 // HU-16 · Filtros por estado y origen

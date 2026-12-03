@@ -29,7 +29,8 @@ app.get('/api/salud', async (req, res) => {
   res.json({ ok: true });
 });
 
-app.use('/api/equipos', ocupadas, equipos);
+app.use('/api/interno/equipos', protegerSesion(), ocupadas, equipos);
+app.use('/api/equipos', equipos);
 app.use('/api/codigos-postales', codigosPostales);
 // /web es pública; todo lo que va después de protegerSesion() pide haber iniciado sesión.
 app.use('/api/cotizaciones', solicitudes, comprobarOrigen, protegerSesion(), accesoComercial, panel, pdf, aprobaciones, consultas);
