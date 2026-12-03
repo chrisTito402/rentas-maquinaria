@@ -106,7 +106,7 @@ export default function EquipmentCatalog({ units, catalogo, reservaciones, renta
               </div>
               <h2>{equipo.nombre}</h2>
               <p className="catalog-model">{equipo.modelo}</p>
-                  {equipo.pendientes > 0 && <p>{equipo.pendientes} solicitadas en reservaciones por asignar.</p>}
+                  {equipo.pendientes > 0 && <p>{equipo.pendientes} {equipo.pendientes === 1 ? 'unidad de este modelo pendiente de asignar' : 'unidades de este modelo pendientes de asignar'}.</p>}
                   {equipo.unidades.length ? equipo.unidades.filter(u => (!soloDisponibles || u.state === 'Disponible') && (coincide(equipo.nombre, equipo.modelo) || coincide(u.id, u.serial, u.model))).map(unidad => (
                     <Unidad key={unidad.id} unidad={unidad} pendiente={equipo.pendientes > 0} />
                   )) : <p>Sin unidades físicas registradas.</p>}

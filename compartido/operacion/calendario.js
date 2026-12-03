@@ -24,5 +24,11 @@ export function disponibilidadDiaria(unit, events, day, today, schedule = []) {
   if (events.length) return 'Comprometido';
   if (day >= today && ['En mantenimiento', 'En revisión', 'Fuera de servicio'].includes(unit.state)) return 'Disponibilidad por confirmar · ' + unit.state;
   if (day >= today && schedule.some(({ rental }) => rental.status === 'En renta' && !rental.return && rental.end < today)) return 'Retorno por confirmar';
+  if (day >= today && ['Apartado', 'En preparación', 'En renta'].includes(unit.state)) {
+    const activos = schedule.filter(({ rental }) => ['Apartado', 'En preparación', 'En renta', 'En mantenimiento'].includes(rental.status));
+    if (!activos.length || activos.some(({ start, end }) => !start || !end || end < today)) {
+      return 'Disponibilidad por confirmar · ' + unit.state;
+    }
+  }
   return 'Disponible según la agenda';
 }

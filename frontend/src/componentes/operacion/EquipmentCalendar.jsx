@@ -25,6 +25,9 @@ export default function EquipmentCalendar({ unit, rentals, onOpenRental }) {
   const cellCount = Math.ceil((offset + totalDays) / 7) * 7;
   const days = Array.from({ length: cellCount }, (_, index) => new Date(month.getFullYear(), month.getMonth(), index - offset + 1, 12));
   const selectedEvents = eventsForDay(schedule, selected);
+  const otrosCompromisos = schedule.filter(({ rental }) =>
+    ['Apartado', 'En preparación', 'En renta', 'En mantenimiento'].includes(rental.status)
+    && !selectedEvents.some(event => event.rental.id === rental.id));
   const changeMonth = amount => {
     const next = new Date(month.getFullYear(), month.getMonth() + amount, 1, 12);
     setMonth(next);
@@ -44,6 +47,11 @@ export default function EquipmentCalendar({ unit, rentals, onOpenRental }) {
     })}</div>
     <div className="calendar-legend"><span><i className="booking-dot"/>Reservación, preparación o taller</span><span><i className="rental-dot"/>Renta y movimientos</span></div>
     <div className="calendar-day-detail" key={selected}><h4>{longDate(selected)} · {disponibilidadDiaria(unit, selectedEvents, selected, today, schedule)}</h4>{selectedEvents.length > 1 && <p role="status">Hay movimientos que coinciden en esta fecha. Revisa los folios y sus periodos.</p>}{selectedEvents.length ? selectedEvents.map(({ rental }) => <button type="button" className="calendar-event" key={rental.id} onClick={() => onOpenRental(rental.id)}><div><span className="calendar-event-type">{eventType(rental, selected)}</span><strong>{rental.client}</strong><small>{rental.commercial || rental.id} · {longDate(rental.start)} al {longDate(rental.return?.date || rental.end)}</small></div><span aria-hidden="true">→</span></button>) : <p>Sin reservaciones registradas para este día.</p>}</div>
+    {otrosCompromisos.length > 0 && <div className="calendar-day-detail"><h4>Compromisos abiertos en otras fechas</h4>
+      {otrosCompromisos.map(({ rental }) => <button type="button" className="calendar-event" key={rental.id} onClick={() => onOpenRental(rental.id)}>
+        <span><strong>{rental.commercial || rental.id}</strong><small>{rental.start && rental.end ? longDate(rental.start) + ' al ' + longDate(rental.end) : 'Fechas por confirmar'} · {rental.status}</small></span>
+        <span aria-hidden="true">→</span>
+      </button>)}</div>}
     {['En mantenimiento', 'Fuera de servicio', 'En revisión'].includes(unit.state) && <p className="calendar-status-note">Estado actual <strong>{unit.state}</strong>. La ausencia de una reservación no confirma que esté disponible.</p>}
   </section>;
 }

@@ -116,3 +116,15 @@ test('la baja exige revisión y autorización y conserva la máquina', async () 
   assert.throws(() => aplicarTaller(base, 'A', 'baja', { ...datos, authorization: '' }, {}));
   assert.throws(() => aplicarTaller({ ...base, rentals: [{ unit: 'A', status: 'En renta' }] }, 'A', 'baja', datos, {}));
 });
+
+test('un apartado vencido o sin rango vinculado requiere confirmar la disponibilidad', async () => {
+  const { disponibilidadDiaria } = await import('../../compartido/operacion/calendario.js');
+  const unit = { state: 'Apartado' };
+  const dia = '2026-12-02';
+  const compromiso = { rental: { status: 'Apartado' }, start: '2026-11-25', end: '2026-11-28' };
+  for (const schedule of [[], [compromiso]]) {
+    assert.equal(disponibilidadDiaria(unit, [], dia, dia, schedule), 'Disponibilidad por confirmar · Apartado');
+  }
+  const futuro = { ...compromiso, start: '2026-12-05', end: '2026-12-08' };
+  assert.equal(disponibilidadDiaria(unit, [], dia, dia, [futuro]), 'Disponible según la agenda');
+});
