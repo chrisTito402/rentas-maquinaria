@@ -10,9 +10,14 @@ export default function PendientesEquipo({ data, hoy }) {
   const agenda = [];
   const pendientes = [];
   for (const r of data.rentals) {
-    const entrega = r.status === 'En preparación' && r.ready;
+    const entrega = ['En preparación', 'Apartado'].includes(r.status) && !r.delivery;
     const fecha = entrega ? r.start : r.end;
-    if ((entrega || r.status === 'En renta') && fecha <= fin) agenda.push({ fecha, url: detalle(r.id), texto: (entrega ? 'Entrega' : 'Regreso') + ' · ' + r.unit + ' · ' + r.id });
+    if ((entrega || (r.status === 'En renta' && !r.return)) && fecha <= fin) {
+      const dias = (Date.parse(fecha) - Date.parse(hoy)) / 86400000;
+      const aviso = entrega ? (r.ready ? 'Lista para entregar' : 'Preparación pendiente') : dias < 0 ? 'Vencida' : dias <= 3 ? 'Por vencer' : 'Regreso';
+      const detalleFecha = entrega ? r.address : r.collection?.date && 'Recolección acordada ' + r.collection.date;
+      agenda.push({ fecha, url: detalle(r.id), texto: [aviso, r.unit, r.id, r.client, detalleFecha].filter(Boolean).join(' · ') });
+    }
     for (const f of r.issues ?? []) if (['Pendiente', 'Taller'].includes(f.estado)) {
       pendientes.push({ url: detalle(r.id), texto: 'Falla · ' + r.unit + ' · ' + f.detalle, id: r.id + '/' + f.id });
     }

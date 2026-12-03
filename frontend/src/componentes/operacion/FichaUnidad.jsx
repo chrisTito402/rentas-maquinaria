@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { trabajoAbierto } from '@compartido/operacion/taller.js';
 
-const acciones = { programar: 'Programar preventivo', ingresar: 'Registrar ingreso a taller', trabajo: 'Registrar trabajo', liberar: 'Liberar equipo' };
+const acciones = { programar: 'Programar preventivo', ingresar: 'Registrar ingreso a taller', trabajo: 'Registrar trabajo', liberar: 'Liberar equipo', baja: 'Registrar baja de la unidad' };
 
 function FormularioTaller({ unidad, guardar }) {
   const abierta = trabajoAbierto(unidad);
   const [accion, setAccion] = useState('');
   const [error, setError] = useState('');
   const [enCurso, setEnCurso] = useState(false);
-  const permitidas = abierta ? ['trabajo', 'liberar', 'programar'] : ['ingresar', 'programar'];
+  const permitidas = abierta ? ['trabajo', 'liberar', 'programar'] : ['ingresar', 'programar', 'baja'];
   async function enviar(e) {
     e.preventDefault();
     const campos = Object.fromEntries(new FormData(e.currentTarget));
@@ -26,6 +26,7 @@ function FormularioTaller({ unidad, guardar }) {
       {accion === 'ingresar' && <label className="field">Preventivo relacionado<select name="plan"><option value="">Ingreso sin cita</option>{unidad.taller?.filter(o => o.estado === 'Programado').map(o => <option key={o.at} value={o.at}>{o.fecha} · {o.detalle}</option>)}</select></label>}
       <label className="field">{accion === 'liberar' ? 'Revisión final' : accion === 'trabajo' ? 'Trabajo realizado' : 'Motivo'}<textarea name="notes" maxLength={2000} required /></label>
       {['trabajo','liberar'].includes(accion) && <label className="field">Mecánico<input name="mechanic" required maxLength={100} /></label>}
+      {accion === 'baja' && <><label className="field">Revisión del mecánico<textarea name="mechanic" required maxLength={2000} /></label><label className="field">Autorización de Gerencia<input name="authorization" required maxLength={2000} /></label></>}
       {accion === 'trabajo' && <label className="field">Resultado<input name="result" required maxLength={2000} /></label>}
       <button type="submit" className="button dark" disabled={enCurso}>Guardar movimiento</button>
     </form>}{error && <p role="alert">{error}</p>}
@@ -35,9 +36,22 @@ function FormularioTaller({ unidad, guardar }) {
 export default function FichaUnidad({ unidad, rentas, guardar }) {
   const inventario = '/comercial/inventario' + useLocation().search;
   if (!unidad) return <section className="panel"><h1>No encontramos la unidad</h1><Link to={inventario}>Volver al inventario</Link></section>;
+  const movimientos = rentas.flatMap(r => (r.events ?? []).map(ev => ({ ...ev, renta: r.id })));
+  for (const orden of unidad.taller ?? []) {
+    for (const registro of [orden, orden.ingreso, ...(orden.trabajos ?? []), orden.salida].filter(Boolean)) {
+      if (registro === orden && orden.ingreso?.at === orden.at) continue;
+      movimientos.push({ ...registro, text: registro.detalle });
+    }
+  }
+  if (unidad.baja) movimientos.push({ ...unidad.baja, text: 'Baja · ' + unidad.baja.detalle + ' · ' + unidad.baja.revision + ' · Autorizó ' + unidad.baja.autorizacion });
+  movimientos.sort((a, b) => b.at.localeCompare(a.at));
   return <><Link to={inventario}>Volver al inventario</Link>
     <header className="page-heading"><div><h1>{unidad.id}</h1><p>{unidad.name} · {unidad.model} · {unidad.state}</p><p>Serie {unidad.serial || unidad.id}</p></div></header>
-    {guardar && <FormularioTaller unidad={unidad} guardar={guardar} />}
+    {guardar && !unidad.baja && <FormularioTaller unidad={unidad} guardar={guardar} />}
+    <section className="panel"><h2>Movimientos de la unidad</h2>
+      {!movimientos.length && <p>Sin movimientos registrados</p>}
+      <ol>{movimientos.map((m, i) => <li key={m.at + i}>{new Date(m.at).toLocaleString('es-MX')} · {m.text} · {m.by || 'Sin registrar'} {m.renta && <Link to={'/comercial/rentas/' + encodeURIComponent(m.renta)}>{m.renta}</Link>}</li>)}</ol>
+    </section>
     <section className="panel"><h2>Historial de taller</h2>
       {!unidad.taller?.length && <p>Sin registros de taller</p>}
       {unidad.taller?.slice().reverse().map(o => <article key={o.at}><h3>{o.estado} · {o.fecha}</h3><p>{o.detalle} · {o.by}</p>

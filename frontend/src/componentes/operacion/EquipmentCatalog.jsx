@@ -1,5 +1,7 @@
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useState } from 'react';
+
+import EquipmentCalendar from './EquipmentCalendar.jsx';
 
 const buscar = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 import { resumirCatalogo } from '@compartido/operacion/catalogo.js';
@@ -58,6 +60,9 @@ function RegistroUnidad({ equipo, onRegister }) {
 }
 
 export default function EquipmentCatalog({ units, catalogo, reservaciones, rentals, onRegister }) {
+  const navigate = useNavigate();
+  const [unidadId, setUnidadId] = useState('');
+  const unidadAgenda = units.find(u => u.id === unidadId) ?? units[0];
   const [params, setParams] = useSearchParams();
   const query = params.get('q') || '';
   const soloDisponibles = params.get('libres') === '1';
@@ -67,8 +72,12 @@ export default function EquipmentCatalog({ units, catalogo, reservaciones, renta
   const setSoloDisponibles = activo => filtro('libres', activo ? '1' : '');
   const coincide = (...valores) => valores.some(v => buscar(v).includes(buscar(query.trim())));
   const { modelos, sinModelo } = resumirCatalogo(catalogo, units, reservaciones, rentals);
-  const visibles = modelos.filter(e => (!soloDisponibles || e.disponibles > 0) && (coincide(e.nombre, e.modelo) || e.unidades.some(u => (!soloDisponibles || u.state === 'Disponible') && coincide(u.id, u.serial, u.model))));
-  const sueltas = sinModelo.filter(u => (!soloDisponibles || u.state === 'Disponible') && coincide(u.id, u.serial, u.name, u.model));
+  const tipo = params.get("tipo") || "";
+  const estado = params.get("estado") || "";
+  const acepta = u => (!tipo || u.type === tipo) && (!estado || u.state === estado) && (!soloDisponibles || u.state === "Disponible");
+  const modelosFiltrados = modelos.map(e => ({ ...e, unidades: e.unidades.filter(u => acepta({ ...u, type: u.type || e.tipo })) })).filter(e => (!tipo && !estado) || e.unidades.length);
+  const visibles = modelosFiltrados.filter(e => (!soloDisponibles || e.disponibles > 0) && (coincide(e.nombre, e.modelo) || e.unidades.some(u => (!soloDisponibles || u.state === 'Disponible') && coincide(u.id, u.serial, u.model))));
+  const sueltas = sinModelo.filter(u => acepta(u) && (!soloDisponibles || u.state === 'Disponible') && coincide(u.id, u.serial, u.name, u.model));
 
   return (
     <>
@@ -77,7 +86,14 @@ export default function EquipmentCatalog({ units, catalogo, reservaciones, renta
           <p>Consulta la disponibilidad y registra unidades. Para asignarlas a una cotización, entra a Operación → Por asignar.</p>
         </div>
       </header>
+      {unidadAgenda && <section className="panel"><h2>Agenda por unidad</h2>
+        <label className="field">Equipo<select value={unidadAgenda.id} onChange={e => setUnidadId(e.target.value)}>{units.map(u => <option key={u.id} value={u.id}>{u.id} · {u.name}</option>)}</select></label>
+        <EquipmentCalendar unit={unidadAgenda} rentals={rentals} onOpenRental={id => navigate("/comercial/rentas/" + encodeURIComponent(id))} />
+      </section>}
       <label className="field">Buscar por unidad o modelo<input type="search" value={query} onChange={e => filtro('q', e.target.value)} /></label>
+      <label className="field">Tipo<select value={tipo} onChange={e => filtro("tipo", e.target.value)}><option value="">Todos los tipos</option>{[...new Set([...units.map(u => u.type), ...modelos.map(m => m.tipo)].filter(Boolean))].sort().map(t => <option key={t}>{t}</option>)}</select></label>
+      <label className="field">Estado<select value={estado} onChange={e => filtro("estado", e.target.value)}><option value="">Todos los estados</option>{Object.keys(tonos).map(t => <option key={t}>{t}</option>)}</select></label>
+      <button className="button plain" onClick={() => setParams({}, { replace: true })}>Limpiar filtros</button>
       <div className="tabs">
         <button className={soloDisponibles ? '' : 'selected'} aria-pressed={!soloDisponibles}
           onClick={() => setSoloDisponibles(false)}>Todos</button>
@@ -110,7 +126,7 @@ export default function EquipmentCatalog({ units, catalogo, reservaciones, renta
       </div>
       {!visibles.length && !sueltas.length && (
         <section className="panel empty">
-          <h3>{query ? 'Sin coincidencias' : soloDisponibles ? 'No hay equipos disponibles' : 'El catálogo está vacío'}</h3>
+          <h3>{query || tipo || estado ? 'Sin coincidencias' : soloDisponibles ? 'No hay equipos disponibles' : 'El catálogo está vacío'}</h3>
         </section>
       )}
       {sueltas.length > 0 && (

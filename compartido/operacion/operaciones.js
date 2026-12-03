@@ -1,5 +1,5 @@
 import { autorSinCuenta } from './registros.js';
-import { trabajoAbierto, rentaVigente, fechaTrabajo } from './taller.js';
+import { trabajoAbierto, rentaVigente, fechaTrabajo, chocaPreventivo } from './taller.js';
 
 // Transiciones operativas de Delivery 1.
 export const STATES = ['Disponible', 'Apartado', 'En preparación', 'En renta', 'En revisión', 'En mantenimiento', 'Fuera de servicio'];
@@ -32,6 +32,30 @@ export function applyOperation(data, id, action, fields = camposVacios, autor = 
   }
   if (renta.status === 'Cancelada') throw new Error('Este apartado ya está cancelado.');
   switch (action) {
+    case 'replace': {
+      desde('En renta');
+      exigir('notes', 'el motivo del reemplazo');
+      exigir('agreement', 'el acuerdo con el cliente');
+      if (renta.reemplazo || !renta.issues?.some(f => f.estado !== 'Resuelta')) throw new Error('Revisa la falla abierta y los reemplazos ya asignados.');
+      if (!fechaTrabajo(fields.date) || fields.date < (renta.delivery?.date || renta.start) || fields.date > renta.end) throw new Error('Elige una fecha dentro de la renta.');
+      const candidata = next.units.find(u => u.id === fields.unit);
+      if (!candidata || !unidad.type || candidata.type !== unidad.type || candidata.state !== 'Disponible' || candidata.baja || trabajoAbierto(candidata)
+          || chocaPreventivo(candidata, fields.date, renta.end) || next.rentals.some(r => r.unit === candidata.id && rentaVigente(r))) {
+        throw new Error('Elige una unidad disponible del mismo tipo.');
+      }
+      const numero = Math.max(0, ...next.rentals.map(r => Number(/^R-(\d+)$/.exec(r.id)?.[1] || 0))) + 1;
+      const registro = 'R-' + String(numero).padStart(3, '0');
+      const contrato = renta.contrato || renta.id;
+      renta.reemplazo = { registro, unidad: candidata.id, fecha: fields.date, motivo: fields.notes, acuerdo: fields.agreement, ...autor, at };
+      candidata.state = 'Apartado';
+      candidata.stateChangedAt = at;
+      const { cotizacionId, commercial, client, contact, phone, email, address, site, end } = renta;
+      next.rentals.push({ id: registro, contrato, original: renta.id, unit: candidata.id, cotizacionId, commercial, client, contact, phone, email, address, site,
+        start: fields.date, end, status: 'Apartado', ready: false, issues: [], reviews: [],
+        events: [{ at, text: 'Reemplazo de ' + unidad.id + ' en ' + contrato + ' · ' + fields.notes, ...autor }] });
+      mensaje = 'Reemplazo asignado: ' + candidata.id + ' · ' + fields.notes + ' · ' + fields.agreement;
+      break;
+    }
     case 'cancel':
       desde('Apartado', 'En preparación', 'En mantenimiento');
       exigir('notes', 'el motivo de cancelación');

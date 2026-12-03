@@ -80,3 +80,39 @@ test('OP-11 | rechazar devolución anterior a entrega y aceptar devolución el m
   assert.equal(devuelta.rentals[0].status, 'En revisión');
   assert.equal(devuelta.units[0].state, 'En revisión');
 });
+
+test('agenda por unidad con límites inclusivos, cancelaciones y preventivos', async () => {
+  const { equipmentSchedule, eventsForDay, disponibilidadDiaria } = await import('../../compartido/operacion/calendario.js');
+  const unit = { id: 'EQ-10', state: 'Disponible', taller: [{ estado: 'Programado', fecha: '2027-01-14' }] };
+  const rental = { unit: unit.id, status: 'Apartado', start: '2027-01-10', end: '2027-01-12' };
+  const schedule = equipmentSchedule([rental, { ...rental, status: 'Cancelada' }, { ...rental, unit: 'EQ-11' }], unit.id);
+  for (const day of ['2027-01-10', '2027-01-12']) assert.deepEqual(eventsForDay(schedule, day).map(e => e.rental), [rental]);
+  const state = day => disponibilidadDiaria(unit, eventsForDay(schedule, day), day, '2027-01-01', schedule);
+  assert.equal(state('2027-01-11'), 'Comprometido');
+  assert.equal(state('2027-01-13'), 'Disponible según la agenda');
+  assert.equal(state('2027-01-14'), 'En taller o preventivo');
+});
+
+test('el reemplazo reserva otra unidad de la misma renta y conserva el original', () => {
+  const base = { units: [{ id: 'A', type: 'Carga', state: 'En renta' }, { id: 'B', type: 'Carga', state: 'Disponible' }],
+    rentals: [{ id: 'R-001', unit: 'A', status: 'En renta', start: '2026-12-01', end: '2026-12-05', issues: [{ estado: 'Pendiente' }], events: [] }] };
+  const campos = { unit: 'B', date: '2026-12-02', agreement: 'Confirmado por teléfono', notes: 'Falla en elevación' };
+  const siguiente = applyOperation(base, 'R-001', 'replace', campos);
+  assert.equal(siguiente.rentals[0].unit, 'A');
+  assert.equal(siguiente.rentals[1].contrato, 'R-001');
+  assert.equal(siguiente.rentals[1].unit, 'B');
+  assert.equal(siguiente.units[1].state, 'Apartado');
+  assert.throws(() => applyOperation(siguiente, 'R-001', 'replace', campos));
+  assert.throws(() => applyOperation(base, 'R-001', 'replace', { ...campos, unit: 'A' }));
+});
+
+test('la baja exige revisión y autorización y conserva la máquina', async () => {
+  const { aplicarTaller } = await import('../../compartido/operacion/taller.js');
+  const base = { units: [{ id: 'A', state: 'Disponible' }], rentals: [] };
+  const datos = { date: '2026-01-01', notes: 'Fin de vida útil', mechanic: 'Revisión final', authorization: 'Gerencia' };
+  const nueva = aplicarTaller(base, 'A', 'baja', datos, { by: 'Operaciones' });
+  assert.equal(nueva.units[0].state, 'Fuera de servicio');
+  assert.equal(nueva.units[0].baja.autorizacion, 'Gerencia');
+  assert.throws(() => aplicarTaller(base, 'A', 'baja', { ...datos, authorization: '' }, {}));
+  assert.throws(() => aplicarTaller({ ...base, rentals: [{ unit: 'A', status: 'En renta' }] }, 'A', 'baja', datos, {}));
+});
