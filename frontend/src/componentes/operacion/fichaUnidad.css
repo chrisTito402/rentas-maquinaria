@@ -1,0 +1,41 @@
+.operacion .detalle-unidad {
+  max-width: 74rem;
+  margin-inline: auto;
+}
+.detalle-unidad .page-heading { align-items: center; gap: 1rem; flex-wrap: wrap; }
+.detalle-unidad .ficha-estado {
+  padding: .4rem .8rem;
+  border: 1px solid #ccd8dd;
+  border-radius: 2rem;
+  color: #364957;
+  background: #f2f6f7;
+  font-size: .85rem;
+}
+.ficha-columnas {
+  display: grid;
+  grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+.detalle-unidad .ficha-agenda { border-top: 3px solid var(--naranja, #c14d13); }
+.detalle-unidad .ficha-agenda .equipment-calendar { margin: 0; }
+.detalle-unidad .calendar-title h2, .detalle-unidad .ficha-taller h2 { margin: 0; }
+.detalle-unidad .calendar-day-detail {
+  background: #f7f9fc;
+  border-radius: .6rem;
+  padding: .8rem;
+  border: 0;
+}
+.detalle-unidad .calendar-day-detail h4 { text-transform: none; }
+.ficha-registros { display: grid; min-width: 0; gap: 1rem; }
+.detalle-unidad .ficha-registros > .panel { margin: 0; }
+.detalle-unidad .ficha-taller > .field { margin-top: 1rem; }
+.detalle-unidad .ficha-taller .form-grid { margin-top: 1rem; gap: 1rem; align-items: start; }
+.ficha-motivo, .ficha-guardar { grid-column: 1 / -1; }
+.detalle-unidad .ficha-guardar { display: flex; justify-content: flex-end; }
+.detalle-unidad .ficha-guardar .button { width: auto; min-height: 42px; padding-inline: 1.25rem; }
+@media (max-width: 760px) {
+  .ficha-columnas { grid-template-columns: minmax(0, 1fr); }
+  .detalle-unidad .ficha-agenda { width: 100%; max-width: 24rem; justify-self: center; }
+  .detalle-unidad .ficha-taller .form-grid { grid-template-columns: minmax(0, 1fr); }
+}

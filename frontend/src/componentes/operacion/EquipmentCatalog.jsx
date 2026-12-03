@@ -1,7 +1,5 @@
-import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useState } from 'react';
-
-import EquipmentCalendar from './EquipmentCalendar.jsx';
 
 const buscar = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 import { resumirCatalogo } from '@compartido/operacion/catalogo.js';
@@ -60,9 +58,6 @@ function RegistroUnidad({ equipo, onRegister }) {
 }
 
 export default function EquipmentCatalog({ units, catalogo, reservaciones, rentals, onRegister }) {
-  const navigate = useNavigate();
-  const [unidadId, setUnidadId] = useState('');
-  const unidadAgenda = units.find(u => u.id === unidadId) ?? units[0];
   const [params, setParams] = useSearchParams();
   const query = params.get('q') || '';
   const soloDisponibles = params.get('libres') === '1';
@@ -86,10 +81,6 @@ export default function EquipmentCatalog({ units, catalogo, reservaciones, renta
           <p>Consulta la disponibilidad y registra unidades. Para asignarlas a una cotización, entra a Operación → Por asignar.</p>
         </div>
       </header>
-      {unidadAgenda && <section className="panel"><h2>Agenda por unidad</h2>
-        <label className="field">Equipo<select value={unidadAgenda.id} onChange={e => setUnidadId(e.target.value)}>{units.map(u => <option key={u.id} value={u.id}>{u.id} · {u.name}</option>)}</select></label>
-        <EquipmentCalendar unit={unidadAgenda} rentals={rentals} onOpenRental={id => navigate("/comercial/rentas/" + encodeURIComponent(id))} />
-      </section>}
       <label className="field">Buscar por unidad o modelo<input type="search" value={query} onChange={e => filtro('q', e.target.value)} /></label>
       <label className="field">Tipo<select value={tipo} onChange={e => filtro("tipo", e.target.value)}><option value="">Todos los tipos</option>{[...new Set([...units.map(u => u.type), ...modelos.map(m => m.tipo)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es-MX')).map(t => <option key={t}>{t}</option>)}</select></label>
       <label className="field">Estado<select value={estado} onChange={e => filtro("estado", e.target.value)}><option value="">Todos los estados</option>{Object.keys(tonos).map(t => <option key={t}>{t}</option>)}</select></label>

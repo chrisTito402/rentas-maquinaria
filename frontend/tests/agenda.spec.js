@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('el auxiliar compara dos unidades en la misma fecha desde Inventario', async ({ page }) => {
+test('el auxiliar consulta la agenda desde la ficha de cada unidad', async ({ page }) => {
   const fecha = '2027-02-10';
   await page.clock.setFixedTime(new Date(fecha + 'T12:00:00'));
   const units = ['EQ-010', 'EQ-011'].map(id => ({ id, name: 'Montacargas', state: 'Disponible' }));
@@ -8,9 +8,13 @@ test('el auxiliar compara dos unidades en la misma fecha desde Inventario', asyn
   await page.route('**/api/auth/sesion', route => route.fulfill({ json: { usuario: { id: 1, nombre: 'auxiliar', rol: 'auxiliar' } } }));
   await page.route('**/api/operacion', route => route.fulfill({ json: { units, rentals, reservaciones: [], catalogo: [] } }));
   await page.goto('/comercial/inventario');
-  await expect(page.getByText(/COT-0100/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible();
+  await expect(page.locator('.equipment-calendar')).toHaveCount(0);
+  await page.getByRole('link', { name: 'EQ-010', exact: true }).click();
+  await expect(page.getByText(/COT-0100/).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: /10 de febrero.*Comprometido/i })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Equipo', exact: true }).selectOption('EQ-011');
+  await page.getByRole('link', { name: /Volver al inventario/ }).click();
+  await page.getByRole('link', { name: 'EQ-011', exact: true }).click();
   await expect(page.getByRole('heading', { name: /10 de febrero.*Disponible según la agenda/i })).toBeVisible();
   await expect(page.getByText(/COT-0100/)).toHaveCount(0);
 });
