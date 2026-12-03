@@ -43,9 +43,6 @@ export default function Catalogo() {
                   <Link className="equipo-tarjeta" to={`/equipos/${equipo.id}`} key={equipo.id} style={{ '--i': indice }}>
                     <div className="equipo-tarjeta__media">
                       <Maquina equipo={equipo} indice={indice} />
-                      <span className={`equipo-disponibilidad${equipo.disponible ? '' : ' equipo-disponibilidad--no'}`}>
-                        {equipo.disponible ? 'Disponible' : 'No disponible'}
-                      </span>
                     </div>
                     <div className="equipo-tarjeta__body">
                       <div className="equipo-tarjeta__meta">

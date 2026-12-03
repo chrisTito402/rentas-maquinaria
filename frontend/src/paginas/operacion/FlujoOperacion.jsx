@@ -162,6 +162,16 @@ export default function FlujoOperacion({ vista }) {
         : page === 'detalle' ? !rental || !unit ? <section className="panel"><h1>No encontramos esta renta</h1><Link to="/comercial/operacion">Volver a Operación</Link></section> : <>
           <div className="breadcrumbs"><Link to={['Cancelada', 'Cerrada'].includes(rental.status) ? '/comercial/historial' : '/comercial/operacion/' + etapaRenta(rental).id}>← Volver a {etapaRenta(rental).titulo.toLowerCase()}</Link><span>{rental.id} · {rental.commercial}</span></div>
           <div className="page-heading"><div><p className="eyebrow">{etapaRenta(rental).titulo}</p><h1>{unit.name}</h1><p>{rental.client} · Unidad {unit.id}</p></div></div>
+          {rental.original && <p>Renta {rental.contrato} · <Link to={'/comercial/rentas/' + rental.original}>Ver equipo original</Link></p>}
+          {rental.reemplazo && <p>Reemplazo de la renta · <Link to={'/comercial/rentas/' + rental.reemplazo.registro}>{rental.reemplazo.unidad}</Link> · {rental.reemplazo.fecha} · {rental.reemplazo.motivo} · {rental.reemplazo.acuerdo}</p>}
+          {edita && rental.status === 'En renta' && !rental.reemplazo && rental.issues?.some(f => f.estado !== 'Resuelta') && <details className="panel"><summary>Asignar reemplazo</summary>
+            <form className="form-grid" onSubmit={e => { e.preventDefault(); void operar('replace', Object.fromEntries(new FormData(e.currentTarget))); }}>
+              <label className="field">Unidad adecuada para el servicio<select name="unit" required defaultValue=""><option value="">Seleccionar</option>{data.units.filter(u => u.state === 'Disponible' && u.type && u.type === unit.type).map(u => <option key={u.id} value={u.id}>{u.id} · {u.model}</option>)}</select></label>
+              <label className="field">Fecha prevista del reemplazo<input name="date" type="date" min={rental.delivery?.date || rental.start} max={rental.end} required /></label>
+              <label className="field">Motivo<textarea name="notes" maxLength={2000} required /></label>
+              <label className="field">Acuerdo con el cliente<textarea name="agreement" maxLength={2000} required /></label>
+              <button className="button primary" disabled={guardando}>Guardar reemplazo</button>{error && <p role="alert">{error}</p>}
+            </form></details>}
           {rental.cancelacion ? <section className="flow-notice"><h2>Apartado cancelado</h2><p>{rental.cancelacion.motivo} · {rental.cancelacion.by} · {new Date(rental.cancelacion.at).toLocaleDateString('es-MX')}</p></section> : <Progreso rental={rental} />}
           <Link to={'/comercial/inventario/' + encodeURIComponent(unit.id)}>Ver ficha de la unidad</Link>
           {rental.cotizacionId && <div className="related-rentals"><Link to={'/comercial/cotizaciones/' + rental.cotizacionId}>Ver cotización {rental.commercial}</Link>{data.rentals.filter(r => r.cotizacionId === rental.cotizacionId && r.id !== rental.id).map(r => <Link key={r.id} to={'/comercial/rentas/' + r.id}>{r.unit} · {etapaRenta(r).titulo}</Link>)}</div>}

@@ -25,7 +25,7 @@ export async function rangosOcupados(db, equipoId, sinCotizacion = 0) {
   return rows;
 }
 
-// GET /api/equipos/:id/ocupadas  (pública: el cliente ve el calendario)
+// Consulta interna para el personal autenticado.
 // regresa 200: [{ inicio, fin }]  (sin el folio, que es dato interno)  ·  404 si el id no es válido
 r.get('/:id/ocupadas', async (req, res) => {
   const id = Number(req.params.id);

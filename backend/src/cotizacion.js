@@ -74,7 +74,7 @@ export async function crearCotizacion(cuerpo, origen) {
     if (equipos.length !== ids.length) throw errorHttp(400, 'Uno o más equipos ya no existen en el catálogo.');
     // HU-01b: un equipo marcado como No disponible no se puede cotizar.
     const noDisponible = equipos.find((equipo) => !equipo.disponible);
-    if (noDisponible) throw errorHttp(400, `${noDisponible.nombre} no está disponible por ahora.`);
+    if (origen !== 'Web' && noDisponible) throw errorHttp(400, `${noDisponible.nombre} no está disponible por ahora.`);
     const tarifas = new Map(equipos.map((equipo) => [equipo.id, equipo.tarifa_dia]));
     const costos = calcularCostos(cuerpo.lineas.map((linea) => ({
       equipoId: linea.equipoId,
@@ -85,10 +85,11 @@ export async function crearCotizacion(cuerpo, origen) {
     })), cliente.municipio);
     // HU-13b: fuera de zona no se puede cotizar.
     if (costos.fueraDeZona) throw errorHttp(400, costos.motivo, { errores: { municipio: costos.motivo } });
-    // HU-02a: no se puede pedir un equipo en días en que ya está apartado.
-    for (const [indice, linea] of cuerpo.lineas.entries()) {
-      const choque = buscarChoque(linea, await rangosOcupados(db, linea.equipoId));
-      if (choque) throw errorHttp(409, mensajeChoque(choque), { linea: indice });
+    if (origen !== 'Web') {
+      for (const [indice, linea] of cuerpo.lineas.entries()) {
+        const choque = buscarChoque(linea, await rangosOcupados(db, linea.equipoId));
+        if (choque) throw errorHttp(409, mensajeChoque(choque), { linea: indice });
+      }
     }
     if (!Number.isFinite(costos.total) || costos.total >= 10000000000) {
       throw errorHttp(400, 'El importe de la solicitud supera el máximo permitido.');

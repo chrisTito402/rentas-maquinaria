@@ -26,7 +26,16 @@ export function aplicarTaller(data, id, accion, campos, autor) {
   const detalle = exigirTexto(campos.notes, 'el motivo o resultado');
   const evento = { fecha, detalle, at, ...autor };
   let texto;
+  if (unidad.baja) throw new Error('Esta unidad ya fue dada de baja.');
   switch (accion) {
+    case 'baja':
+      if (activa || orden) throw new Error('Resuelve la renta o el trabajo de taller antes de registrar la baja.');
+      exigirTexto(campos.mechanic, 'la revisión del mecánico');
+      exigirTexto(campos.authorization, 'la autorización de Gerencia');
+      unidad.baja = { ...evento, revision: campos.mechanic.trim(), autorizacion: campos.authorization.trim() };
+      unidad.state = 'Fuera de servicio';
+      texto = 'Baja registrada';
+      break;
     case 'programar':
       if (fecha < hoy || chocaPreventivo(unidad, fecha, fecha) ||
           next.rentals.some(r => r.unit === id && rentaVigente(r) && r.start <= fecha && fecha <= r.end)) {

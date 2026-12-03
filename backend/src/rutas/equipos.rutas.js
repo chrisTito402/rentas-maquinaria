@@ -8,7 +8,8 @@ const r = Router();
 
 // HU-01a y HU-01b · GET /api/equipos -> [{ id, nombre, tipo, modelo, tarifaDia, foto, disponible }]
 r.get('/', async (req, res) => {
-  res.json(await listarEquipos({ query }));
+  const equipos = await listarEquipos({ query });
+  res.json(req.usuario ? equipos : equipos.map(({ disponible, ...ficha }) => ficha));
 });
 
 // HU-04 y HU-01b · GET /api/equipos/:id -> { id, nombre, tipo, modelo, caracteristicas, tarifaDia, foto, disponible } · 404
@@ -20,7 +21,8 @@ r.get('/:id', async (req, res) => {
     [id],
   );
   if (rows.length === 0) throw errorHttp(404, 'Equipo no encontrado');
-  res.json(rows[0]);
+  const { disponible, ...ficha } = rows[0];
+  res.json(req.usuario ? rows[0] : ficha);
 });
 
 export default r;

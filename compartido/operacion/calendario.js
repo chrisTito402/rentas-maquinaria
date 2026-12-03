@@ -4,7 +4,7 @@ export function localDay(date) {
 
 export function equipmentSchedule(rentals, unitId, now = new Date()) {
   const today = localDay(now);
-  return rentals.filter(rental => rental.unit === unitId).map(rental => {
+  return rentals.filter(rental => rental.unit === unitId && rental.status !== 'Cancelada').map(rental => {
     const start = rental.delivery?.date || rental.start;
     let end = rental.return?.date || rental.end;
     if (rental.status === 'En renta' && !rental.return && end < today) end = today;
@@ -16,4 +16,13 @@ export function eventsForDay(schedule, date) {
   return schedule.filter(({ rental, start, end }) =>
     (date >= start && date <= end) || rental.collection?.date === date
   );
+}
+
+export function disponibilidadDiaria(unit, events, day, today, schedule = []) {
+  const taller = unit.taller?.some(o => o.estado === 'Programado' ? o.fecha === day : o.ingreso?.fecha <= day && (!o.salida || day <= o.salida.fecha));
+  if (taller) return 'En taller o preventivo';
+  if (events.length) return 'Comprometido';
+  if (day >= today && ['En mantenimiento', 'En revisión', 'Fuera de servicio'].includes(unit.state)) return 'Disponibilidad por confirmar · ' + unit.state;
+  if (day >= today && schedule.some(({ rental }) => rental.status === 'En renta' && !rental.return && rental.end < today)) return 'Retorno por confirmar';
+  return 'Disponible según la agenda';
 }

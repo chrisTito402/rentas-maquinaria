@@ -29,10 +29,11 @@ r.patch('/:id/aprobar', soloAdmin, async (req, res) => {
     if (cotizacion.estado !== 'Pendiente') throw errorHttp(409, 'Solo se aprueban cotizaciones Pendientes');
 
     const { rows: lineas } = await db.query(
-      'SELECT equipo_id AS "equipoId", fecha_inicio AS "fechaInicio", fecha_fin AS "fechaFin" FROM cotizacion_equipos WHERE cotizacion_id = $1',
+      'SELECT equipo_id AS "equipoId", fecha_inicio AS "fechaInicio", fecha_fin AS "fechaFin", e.disponible FROM cotizacion_equipos ce JOIN equipos e ON e.id = ce.equipo_id WHERE cotizacion_id = $1',
       [id],
     );
     for (const linea of lineas) {
+      if (!linea.disponible) throw errorHttp(409, 'Revisa la disponibilidad del modelo antes de aprobar.');
       const choque = buscarChoque(linea, await rangosOcupados(db, linea.equipoId, id));
       if (choque) throw errorHttp(409, `No se puede aprobar: ${mensajeChoque(choque).toLowerCase()} (${choque.folio})`);
     }
