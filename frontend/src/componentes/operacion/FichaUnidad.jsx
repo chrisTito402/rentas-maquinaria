@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { trabajoAbierto } from '@compartido/operacion/taller.js';
 
+import SeguimientoUnidad from './SeguimientoUnidad.jsx';
 import EquipmentCalendar from './EquipmentCalendar.jsx';
 import './fichaUnidad.css';
 
@@ -50,8 +51,9 @@ export default function FichaUnidad({ unidad, rentas, guardar }) {
   if (unidad.baja) movimientos.push({ ...unidad.baja, text: 'Baja · ' + unidad.baja.detalle + ' · ' + unidad.baja.revision + ' · Autorizó ' + unidad.baja.autorizacion });
   movimientos.sort((a, b) => b.at.localeCompare(a.at));
   return <div className="detalle-unidad"><Link to={inventario}>← Volver al inventario</Link>
-    <header className="page-heading"><div><h1>{unidad.name || unidad.id}</h1><p>Unidad {unidad.id}{unidad.model && <> · {unidad.model}</>}{unidad.serial && <> · Serie {unidad.serial}</>}</p></div><strong className="ficha-estado">{unidad.state}</strong></header>
+    <header className="page-heading"><div><h1>{unidad.name || unidad.id}</h1><p>Unidad {unidad.id}{unidad.model && <> · {unidad.model}</>}{unidad.serial && <> · Serie {unidad.serial}</>}</p></div></header>
     <div className="ficha-columnas"><aside className="panel ficha-agenda"><EquipmentCalendar unit={unidad} rentals={rentas} onOpenRental={id => navigate('/comercial/rentas/' + encodeURIComponent(id))} /></aside><div className="ficha-registros">
+    <SeguimientoUnidad unidad={unidad} rentas={rentas} />
     {guardar && !unidad.baja && <FormularioTaller unidad={unidad} guardar={guardar} />}
     <section className="panel"><h2>Movimientos de la unidad</h2>
       {!movimientos.length && <p>Sin movimientos registrados</p>}

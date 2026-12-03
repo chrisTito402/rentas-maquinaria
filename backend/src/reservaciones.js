@@ -1,5 +1,5 @@
 import { autorSinCuenta } from '../../compartido/operacion/registros.js';
-import { rentaVigente, chocaPreventivo } from '../../compartido/operacion/taller.js';
+import { rentaVigente, trabajoAbierto, chocaPreventivo } from '../../compartido/operacion/taller.js';
 import { errorHttp } from './errores.js';
 import { nuevaUnidad } from './catalogo.js';
 import { coincideModelo } from '../../compartido/operacion/catalogo.js';
@@ -61,6 +61,7 @@ export function asignarUnidades(data, cotizacion, identificadores, autor = autor
   const lineas = cotizacion.lineas.flatMap(linea => Array(linea.cantidad).fill(linea));
   const ocupadas = new Set(data.rentals.filter(rentaVigente).map(renta => normalizarUnidad(renta.unit)));
   const disponible = (unidad, linea) => unidad.state === 'Disponible'
+    && !unidad.baja && !trabajoAbierto(unidad)
     && !ocupadas.has(normalizarUnidad(unidad.id))
     && coincideModelo(unidad, { id: linea.equipoId, modelo: linea.modelo, tipo: linea.tipo })
     && !chocaPreventivo(unidad, linea.inicio, linea.fin);

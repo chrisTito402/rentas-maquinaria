@@ -157,7 +157,7 @@ export default function FlujoOperacion({ vista }) {
         </div>
         <PendientesEquipo data={data} hoy={dia} />
       </> : page === 'unidad' ? <FichaUnidad key={unidadId} unidad={data.units.find(u => u.id === unidadId)} rentas={data.rentals.filter(r => r.unit === unidadId)} guardar={edita ? taller : null} />
-        : page === 'equipos' ? <EquipmentCatalog units={data.units} catalogo={data.catalogo ?? []} reservaciones={pendientes} rentals={data.rentals} onRegister={edita ? registrar : null} />
+        : page === 'equipos' ? <EquipmentCatalog units={data.units} catalogo={data.catalogo ?? []} reservaciones={pendientes} onRegister={edita ? registrar : null} />
         : page === 'historial' ? <><h1>Historial de rentas</h1><p className="section-intro">Consulta las rentas cerradas y los movimientos de cada unidad.</p>{listado('historial')}</>
         : page === 'detalle' ? !rental || !unit ? <section className="panel"><h1>No encontramos esta renta</h1><Link to="/comercial/operacion">Volver a Operación</Link></section> : <>
           <div className="breadcrumbs"><Link to={['Cancelada', 'Cerrada'].includes(rental.status) ? '/comercial/historial' : '/comercial/operacion/' + etapaRenta(rental).id}>← Volver a {etapaRenta(rental).titulo.toLowerCase()}</Link><span>{rental.id} · {rental.commercial}</span></div>
