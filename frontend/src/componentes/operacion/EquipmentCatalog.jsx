@@ -91,9 +91,9 @@ export default function EquipmentCatalog({ units, catalogo, reservaciones, renta
         <EquipmentCalendar unit={unidadAgenda} rentals={rentals} onOpenRental={id => navigate("/comercial/rentas/" + encodeURIComponent(id))} />
       </section>}
       <label className="field">Buscar por unidad o modelo<input type="search" value={query} onChange={e => filtro('q', e.target.value)} /></label>
-      <label className="field">Tipo<select value={tipo} onChange={e => filtro("tipo", e.target.value)}><option value="">Todos los tipos</option>{[...new Set([...units.map(u => u.type), ...modelos.map(m => m.tipo)].filter(Boolean))].sort().map(t => <option key={t}>{t}</option>)}</select></label>
+      <label className="field">Tipo<select value={tipo} onChange={e => filtro("tipo", e.target.value)}><option value="">Todos los tipos</option>{[...new Set([...units.map(u => u.type), ...modelos.map(m => m.tipo)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es-MX')).map(t => <option key={t}>{t}</option>)}</select></label>
       <label className="field">Estado<select value={estado} onChange={e => filtro("estado", e.target.value)}><option value="">Todos los estados</option>{Object.keys(tonos).map(t => <option key={t}>{t}</option>)}</select></label>
-      <button className="button plain" onClick={() => setParams({}, { replace: true })}>Limpiar filtros</button>
+      <button type="button" className="button plain" onClick={() => setParams({}, { replace: true })}>Limpiar filtros</button>
       <div className="tabs">
         <button className={soloDisponibles ? '' : 'selected'} aria-pressed={!soloDisponibles}
           onClick={() => setSoloDisponibles(false)}>Todos</button>

@@ -170,7 +170,7 @@ export default function FlujoOperacion({ vista }) {
               <label className="field">Fecha prevista del reemplazo<input name="date" type="date" min={rental.delivery?.date || rental.start} max={rental.end} required /></label>
               <label className="field">Motivo<textarea name="notes" maxLength={2000} required /></label>
               <label className="field">Acuerdo con el cliente<textarea name="agreement" maxLength={2000} required /></label>
-              <button className="button primary" disabled={guardando}>Guardar reemplazo</button>{error && <p role="alert">{error}</p>}
+              <button type="submit" className="button primary" disabled={guardando}>Guardar reemplazo</button>{error && <p role="alert">{error}</p>}
             </form></details>}
           {rental.cancelacion ? <section className="flow-notice"><h2>Apartado cancelado</h2><p>{rental.cancelacion.motivo} · {rental.cancelacion.by} · {new Date(rental.cancelacion.at).toLocaleDateString('es-MX')}</p></section> : <Progreso rental={rental} />}
           <Link to={'/comercial/inventario/' + encodeURIComponent(unit.id)}>Ver ficha de la unidad</Link>
