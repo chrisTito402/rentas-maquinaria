@@ -2,7 +2,7 @@
 // Diseño: frames «2 · Detalle de solicitud» y «3a · Confirmación: aprobada» del Figma.
 // Rechazar con motivo (HU-15b) llega en otro sprint; el PDF es HU-07.
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../../api.js';
 import BotonAprobar from '../../componentes/BotonAprobar.jsx';
 import { useSesion } from '../../auth/Sesion.jsx';
@@ -13,6 +13,7 @@ import { cargarOperacion } from '../../servicios/operacion.js';
 import { etapaRenta } from '../../logica/flujo.js';
 import { dinero } from '@compartido/formato.js';
 import { DIAS_VIGENCIA, fechaVigencia } from '@compartido/vigencia.js';
+import { puedeCapturarCotizacion } from '@compartido/perfiles.js';
 
 const corta = (iso) => new Date(`${String(iso).slice(0, 10)}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
 const recibida = (iso) => new Date(iso).toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -20,6 +21,7 @@ const recibida = (iso) => new Date(iso).toLocaleDateString('es-MX', { day: '2-di
 export default function DetalleCotizacion() {
   const { id } = useParams();
   const { usuario } = useSesion();
+  const editada = useLocation().state?.editada;   // HU-09: viene de guardar cambios
   const [cot, setCot] = useState(null);
   const [error, setError] = useState('');
   const [aprobadaAhora, setAprobadaAhora] = useState(false);
@@ -88,6 +90,12 @@ export default function DetalleCotizacion() {
             {['Pendiente', 'Aprobada'].includes(cot.estado) && ` · Válida hasta el ${fechaVigencia(cot.creadaEn)}`}</p>
         </div>
       </header>
+
+      {editada === cot.folio && cot.estado === 'Pendiente' && (
+        <p className="f-alerta f-alerta--exito" role="status" style={{ marginBottom: 16 }}>
+          Se guardaron los cambios de {cot.folio}. El total ya se recalculó.
+        </p>
+      )}
 
       {/* A1: a los 15 días naturales el sistema la pasa a Vencida y libera sus fechas */}
       {cot.estado === 'Vencida' && (
@@ -171,6 +179,10 @@ export default function DetalleCotizacion() {
               <div className="f-desglose__total"><span>Total</span><strong style={{ color: 'var(--f-texto)' }}>{dinero(cot.total)}</strong></div>
             </div>
           </section>
+          {/* HU-09 (Chris): solo se editan las Pendientes */}
+          {cot.estado === 'Pendiente' && puedeCapturarCotizacion(usuario?.rol) && (
+            <Link className="f-btn f-btn--secundario detalle-editar" to={`/comercial/cotizaciones/${cot.id}/editar`}>Editar cotización</Link>
+          )}
           {/* Roles: solo el administrador aprueba; el auxiliar ve un aviso en lugar del botón */}
           {cot.estado === 'Pendiente' && usuario?.rol === 'admin' && (
             <div className="detalle-acciones">

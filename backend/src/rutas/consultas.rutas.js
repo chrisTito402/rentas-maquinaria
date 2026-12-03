@@ -54,7 +54,7 @@ r.get('/:id', async (req, res) => {
   );
   if (!rows.length) throw errorHttp(404, 'Cotización no encontrada');
   const { rows: lineas } = await query(
-    `SELECT ce.id, e.nombre AS equipo, ce.cantidad, ce.fecha_inicio AS "fechaInicio", ce.fecha_fin AS "fechaFin",
+    `SELECT ce.id, ce.equipo_id AS "equipoId", e.nombre AS equipo, ce.cantidad, ce.fecha_inicio AS "fechaInicio", ce.fecha_fin AS "fechaFin",
             ce.dias, ce.tarifa_dia AS "tarifaDia", ce.importe
        FROM cotizacion_equipos ce
        JOIN equipos e ON e.id = ce.equipo_id
