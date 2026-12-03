@@ -49,7 +49,12 @@ CREATE TABLE cotizaciones (
   envio       NUMERIC(12,2) NOT NULL DEFAULT 0,   -- HU-13b
   iva         NUMERIC(12,2) NOT NULL,
   total       NUMERIC(12,2) NOT NULL,
-  creada_en   TIMESTAMP     NOT NULL DEFAULT NOW()
+  creada_en   TIMESTAMP     NOT NULL DEFAULT NOW(),
+  -- Sprint 3
+  motivo_rechazo        TEXT,          -- HU-15b
+  respondida_en         TIMESTAMPTZ,   -- HU-08
+  enviada_operativa_en  TIMESTAMPTZ,   -- HU-12
+  actualizada_en        TIMESTAMPTZ    -- HU-09
 );
 
 CREATE TABLE cotizacion_equipos (

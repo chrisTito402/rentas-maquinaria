@@ -38,3 +38,17 @@
 
 # Héctor · HU-01b, HU-07
 /backend/src/rutas/pdf.rutas.js                @USUARIO_HECTOR
+
+# ---- Sprint 3 ----
+# Chris · HU-09, HU-14b (backend/src/cotizacion.js es BASE)
+/backend/src/rutas/edicion.rutas.js            @chrisTito402
+/frontend/src/paginas/comercial/EditarCotizacion.jsx @chrisTito402
+
+# Katia · HU-08, HU-12
+/backend/src/rutas/respuesta.rutas.js          @katianavarez
+/backend/src/rutas/operativa.rutas.js          @katianavarez
+
+# Dayanna · HU-02b, HU-15b
+/backend/src/rutas/rechazo.rutas.js            @USUARIO_DAYANNA
+/frontend/src/componentes/DialogoRechazo.jsx   @USUARIO_DAYANNA
+/compartido/fechas.js                          @USUARIO_DAYANNA

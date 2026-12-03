@@ -8,6 +8,7 @@ import PanelLayout from './paginas/comercial/PanelLayout.jsx';
 import CotizacionesComercial from './paginas/comercial/Cotizaciones.jsx';
 import DetalleCotizacionComercial from './paginas/comercial/DetalleCotizacion.jsx';
 import NuevaCotizacion from './paginas/comercial/NuevaCotizacion.jsx';
+import EditarCotizacion from './paginas/comercial/EditarCotizacion.jsx';   // HU-09 · Chris
 import Cuentas from './auth/Cuentas.jsx';
 import Login from './auth/Login.jsx';
 import { RequiereSesion } from './auth/Sesion.jsx';
@@ -37,6 +38,7 @@ export default function App() {
         <Route path="inicio" element={<Operacion vista="inicio" />} />
         <Route path="cotizaciones" element={<CotizacionesComercial />} />
         <Route path="cotizaciones/nueva" element={<NuevaCotizacion />} />
+        <Route path="cotizaciones/:id/editar" element={<EditarCotizacion />} />
         <Route path="cotizaciones/:id" element={<DetalleCotizacionComercial />} />
         <Route path="operacion" element={<Navigate to="por-asignar" replace />} />
         <Route path="operacion/:seccion" element={<Operacion />} />
