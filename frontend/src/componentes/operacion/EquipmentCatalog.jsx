@@ -9,9 +9,9 @@ const tonos = {
   'En revisión': 'amber', 'En mantenimiento': 'red', 'Fuera de servicio': 'red',
 };
 
-function Unidad({ unidad, pendiente = false }) {
+function Unidad({ unidad }) {
   const { search } = useLocation();
-  const estado = pendiente && unidad.state === 'Disponible' ? 'Sin asignar' : unidad.state;
+  const estado = unidad.state;
   return (
     <div className="catalog-meta">
       <Link className="catalog-code" to={'/comercial/inventario/' + encodeURIComponent(unidad.id) + search}>{unidad.id}</Link>
@@ -57,7 +57,7 @@ function RegistroUnidad({ equipo, onRegister }) {
   );
 }
 
-export default function EquipmentCatalog({ units, catalogo, reservaciones, rentals, onRegister }) {
+export default function EquipmentCatalog({ units, catalogo, reservaciones, onRegister }) {
   const [params, setParams] = useSearchParams();
   const query = params.get('q') || '';
   const soloDisponibles = params.get('libres') === '1';
@@ -66,7 +66,7 @@ export default function EquipmentCatalog({ units, catalogo, reservaciones, renta
   }
   const setSoloDisponibles = activo => filtro('libres', activo ? '1' : '');
   const coincide = (...valores) => valores.some(v => buscar(v).includes(buscar(query.trim())));
-  const { modelos, sinModelo } = resumirCatalogo(catalogo, units, reservaciones, rentals);
+  const { modelos, sinModelo } = resumirCatalogo(catalogo, units, reservaciones);
   const tipo = params.get("tipo") || "";
   const estado = params.get("estado") || "";
   const acepta = u => (!tipo || u.type === tipo) && (!estado || u.state === estado) && (!soloDisponibles || u.state === "Disponible");
@@ -101,14 +101,14 @@ export default function EquipmentCatalog({ units, catalogo, reservaciones, renta
               <div className="catalog-meta">
                 <span className="catalog-code">{equipo.tipo}</span>
                 <span className={'badge ' + (equipo.disponibles ? 'green' : 'muted')}>
-                  <i />{equipo.disponibles} disponibles
+                  <i />{equipo.disponibles} {equipo.disponibles === 1 ? 'disponible' : 'disponibles'}
                 </span>
               </div>
               <h2>{equipo.nombre}</h2>
               <p className="catalog-model">{equipo.modelo}</p>
-                  {equipo.pendientes > 0 && <p>{equipo.pendientes} solicitadas en reservaciones por asignar.</p>}
+                  {equipo.pendientes > 0 && <p>{equipo.pendientes} {equipo.pendientes === 1 ? 'unidad de este modelo pendiente de asignar' : 'unidades de este modelo pendientes de asignar'}.</p>}
                   {equipo.unidades.length ? equipo.unidades.filter(u => (!soloDisponibles || u.state === 'Disponible') && (coincide(equipo.nombre, equipo.modelo) || coincide(u.id, u.serial, u.model))).map(unidad => (
-                    <Unidad key={unidad.id} unidad={unidad} pendiente={equipo.pendientes > 0} />
+                    <Unidad key={unidad.id} unidad={unidad} />
                   )) : <p>Sin unidades físicas registradas.</p>}
                   {onRegister && <RegistroUnidad equipo={equipo} onRegister={onRegister} />}
             </div>

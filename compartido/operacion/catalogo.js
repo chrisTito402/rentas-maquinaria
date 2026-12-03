@@ -1,4 +1,4 @@
-import { rentaVigente } from './taller.js';
+import { rentaVigente, trabajoAbierto } from './taller.js';
 
 const normalizar = valor => String(valor ?? '').trim().toUpperCase();
 
@@ -8,18 +8,23 @@ export function coincideModelo(unidad, equipo) {
     && normalizar(unidad.type) === normalizar(equipo.tipo);
 }
 
-export function resumirCatalogo(catalogo, unidades, reservaciones, rentas) {
+export function unidadesConEstado(unidades, rentas) {
+  const activas = new Map(rentas.filter(rentaVigente).map(r => [r.unit, r.status]));
+  return unidades.map(unidad => {
+    let estado = unidad.state;
+    if (unidad.baja) estado = 'Fuera de servicio';
+    else if (trabajoAbierto(unidad) && estado !== 'Fuera de servicio') estado = 'En mantenimiento';
+    else if (estado === 'Disponible') estado = activas.get(unidad.id) || estado;
+    return estado === unidad.state ? unidad : { ...unidad, state: estado };
+  });
+}
+
+export function resumirCatalogo(catalogo, unidades, reservaciones) {
   const modelos = new Map(catalogo.map(equipo => [
     equipo.id, { ...equipo, unidades: [], pendientes: 0, disponibles: 0 },
   ]));
-  const activas = new Map(rentas.filter(rentaVigente)
-    .map(renta => [renta.unit, renta.status]));
   const sinModelo = [];
-  for (const registro of unidades) {
-    const estadoActivo = activas.get(registro.id);
-    const unidad = registro.state === 'Disponible' && estadoActivo
-      ? { ...registro, state: estadoActivo }
-      : registro;
+  for (const unidad of unidades) {
     const coincidencias = catalogo.filter(equipo => coincideModelo(unidad, equipo));
     if (coincidencias.length === 1) modelos.get(coincidencias[0].id).unidades.push(unidad);
     else sinModelo.push(unidad);
@@ -32,7 +37,7 @@ export function resumirCatalogo(catalogo, unidades, reservaciones, rentas) {
   }
   for (const modelo of modelos.values()) {
     const libres = modelo.unidades.filter(unidad => unidad.state === 'Disponible').length;
-    modelo.disponibles = Math.max(0, libres - modelo.pendientes);
+    modelo.disponibles = libres;
   }
   return { modelos: [...modelos.values()], sinModelo };
 }

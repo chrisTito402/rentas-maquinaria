@@ -116,3 +116,44 @@ test('la baja exige revisión y autorización y conserva la máquina', async () 
   assert.throws(() => aplicarTaller(base, 'A', 'baja', { ...datos, authorization: '' }, {}));
   assert.throws(() => aplicarTaller({ ...base, rentals: [{ unit: 'A', status: 'En renta' }] }, 'A', 'baja', datos, {}));
 });
+
+test('un apartado vencido o sin rango vinculado requiere confirmar la disponibilidad', async () => {
+  const { disponibilidadDiaria } = await import('../../compartido/operacion/calendario.js');
+  const unit = { state: 'Apartado' };
+  const dia = '2026-12-02';
+  const compromiso = { rental: { status: 'Apartado' }, start: '2026-11-25', end: '2026-11-28' };
+  for (const schedule of [[], [compromiso]]) {
+    assert.equal(disponibilidadDiaria(unit, [], dia, dia, schedule), 'Disponibilidad por confirmar · Apartado');
+  }
+  const futuro = { ...compromiso, start: '2026-12-05', end: '2026-12-08' };
+  assert.equal(disponibilidadDiaria(unit, [], dia, dia, [futuro]), 'Disponible según la agenda');
+});
+
+test('una solicitud sin unidad asignada no ocupa máquinas y el taller abierto se respeta', async () => {
+  const { unidadesConEstado, resumirCatalogo } = await import('../../compartido/operacion/catalogo.js');
+  const base = ['A', 'B', 'C'].map(id => ({ id, catalogoId: 1, state: 'Disponible' }));
+  base[2].taller = [{ estado: 'En taller' }];
+  const unidades = unidadesConEstado(base, [{ unit: 'B', status: 'En renta' }]);
+  assert.deepEqual(unidades.map(u => u.state), ['Disponible', 'En renta', 'En mantenimiento']);
+  const { modelos } = resumirCatalogo([{ id: 1 }], unidades, [{ lineas: [{ equipoId: 1, cantidad: 2 }] }]);
+  assert.equal(modelos[0].pendientes, 2);
+  assert.equal(modelos[0].disponibles, 1);
+});
+
+test('reprogramar recolección cambia el aviso y al devolver desaparecen los vencimientos', async () => {
+  const { buildAlerts } = await import('../../compartido/operacion/alertas.js');
+  const { equipmentSchedule, eventsForDay } = await import('../../compartido/operacion/calendario.js');
+  const now = new Date('2026-12-03T12:00:00-07:00');
+  const base = { units: [{ id: 'A', state: 'En renta' }], rentals: [{ id: 'R-01', unit: 'A', status: 'En renta', delivery: { date: '2026-12-01' }, end: '2026-12-02', events: [] }] };
+  const campos = { date: '2026-12-03', time: '10:00', contact: 'Cliente' };
+  const agendada = applyOperation(base, 'R-01', 'collection', campos);
+  const pendientes = data => buildAlerts(data, now).filter(a => ['rentas','recolecciones'].includes(a.kind));
+  assert.equal(pendientes(agendada).filter(a => a.priority === 'alta').length, 2);
+  const cambio = applyOperation(agendada, 'R-01', 'collection', { ...campos, date: '2026-12-06' });
+  assert.equal(pendientes(cambio).length, 1);
+  assert.equal(eventsForDay(equipmentSchedule(cambio.rentals, 'A', now), '2026-12-05').length, 1);
+  const devuelta = applyOperation(cambio, 'R-01', 'return', { date: '2026-12-03', receiver: 'Ana' });
+  assert.equal(pendientes(devuelta).length, 0);
+  assert.equal(eventsForDay(equipmentSchedule(devuelta.rentals, 'A', now), '2026-12-06').length, 0);
+  assert.throws(() => applyOperation(devuelta, 'R-01', 'collection', campos));
+});

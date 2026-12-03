@@ -39,3 +39,21 @@
   .detalle-unidad .ficha-agenda { width: 100%; max-width: 24rem; justify-self: center; }
   .detalle-unidad .ficha-taller .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.operacion .marca-estado { display: inline-block; border-radius: .45rem; padding: .25rem .65rem; font-weight: 600; }
+.operacion .marca-estado.libre { color: #166449; background: #def4e8; }
+.operacion .marca-estado.reserva { color: #244c80; background: #e2efff; }
+.operacion .marca-estado.cliente { color: #164e63; background: #cff3fb; }
+.operacion .marca-estado.pendiente { color: #73480c; background: #fff0cc; }
+.operacion .marca-estado.taller { color: #59347f; background: #f1e6ff; }
+.operacion .marca-estado.urgente { color: #8c2931; background: #ffe3e5; }
+.seguimiento-renta { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid #dce2e9; }
+.seguimiento-renta dl { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
+.seguimiento-renta dd { margin: .2rem 0 0; font-weight: 600; }
+.alertas-regreso { grid-column: 1 / -1; }
+.alertas-regreso ul { list-style: none; padding: 0; }
+.alertas-regreso li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-top: .5rem; }
+.operacion .calendar-day.dia-previsto, .operacion .calendar-legend .previsto-dot { background: #ffe5aa; color: #73480c; }
+.operacion .calendar-day.dia-recoleccion, .operacion .calendar-legend .recogida-dot { background: #ebdafe; color: #59347f; }
+.operacion .calendar-day.dia-devuelto, .operacion .calendar-legend .devuelto-dot { background: #cdeedb; color: #166449; }
+.operacion .detalle-unidad .calendar-day.is-selected { outline: 2px solid #97400c; outline-offset: -2px; }

@@ -96,7 +96,7 @@ function RentalActions({rental,unit,onAction}) {
     primary=['prepare','Retomar preparación','Cuando termine la reparación, registra la nueva revisión del mecánico. La entrega seguirá detenida hasta que el equipo esté listo.'];
   }
   if (['Apartado','En preparación','En mantenimiento'].includes(rental.status)) others.push(['cancel','Cancelar apartado']);
-  if (rental.status==='En renta') others.push(['issue','Reportar falla']);
+  if (rental.status==='En renta') others.push(['collection',rental.collection ? 'Reprogramar recolección' : 'Coordinar recolección'], ['issue','Reportar falla']);
   if (rental.issues?.some(i=>i.estado==='Pendiente')) others.push(['review','Revisar falla']);
   return <section className="panel simple-actions">
     {!rental.document&&!rental.documentPhoto&&<div className="simple-reminder document-pending"><Icon name="file" size={18}/><span>Responsiva pendiente de adjuntar</span><button className="button soft compact" onClick={()=>onAction('photo')}>Adjuntar responsiva</button></div>}

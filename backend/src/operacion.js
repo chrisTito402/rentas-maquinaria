@@ -4,7 +4,7 @@ import { aplicarTaller } from '../../compartido/operacion/taller.js';
 import { applyOperation } from '../../compartido/operacion/operaciones.js';
 import { cotizacionesAprobadas, asignarUnidades, normalizarUnidad } from './reservaciones.js';
 import { listarEquipos, nuevaUnidad } from './catalogo.js';
-import { coincideModelo } from '../../compartido/operacion/catalogo.js';
+import { coincideModelo, unidadesConEstado } from '../../compartido/operacion/catalogo.js';
 
 async function transaccion(operacion) {
   const db = await pool.connect();
@@ -52,7 +52,7 @@ async function leerPanel(db) {
   const apartadas = new Set(data.rentals.map(renta => renta.cotizacionId));
   const reservaciones = (await cotizacionesAprobadas(db)).filter(cotizacion => !apartadas.has(cotizacion.id));
   const catalogo = await leerCatalogo(db);
-  return { ...data, reservaciones, catalogo };
+  return { ...data, units: unidadesConEstado(data.units, data.rentals), reservaciones, catalogo };
 }
 
 async function leerCatalogo(db) {

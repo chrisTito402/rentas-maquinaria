@@ -141,6 +141,14 @@ export function applyOperation(data, id, action, fields = camposVacios, autor = 
       renta.status = unidad.state = 'En renta';
       mensaje = 'Entrega registrada. Equipo en renta';
       break;
+    case 'collection':
+      desde('En renta');
+      exigir('contact', 'el contacto para la recolección');
+      if (!fechaTrabajo(fields.date) || fields.date < (renta.delivery?.date || renta.start) ||
+          !/^([01]\d|2[0-3]):[0-5]\d$/.test(fields.time || '')) throw new Error('Revisa la fecha y hora acordadas.');
+      renta.collection = { date: fields.date, time: fields.time, contact: fields.contact.trim(), notes: fields.notes || '', at, ...autor };
+      mensaje = 'Recolección acordada · ' + fields.date + ' ' + fields.time + ' · ' + renta.collection.contact;
+      break;
     case 'return':
       desde('En renta');
       exigir('date', 'la fecha de regreso');
