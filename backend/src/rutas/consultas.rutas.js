@@ -44,6 +44,9 @@ r.get('/:id', async (req, res) => {
   await vencerCotizaciones();
   const { rows } = await query(
     `SELECT c.id, c.folio, c.origen, c.estado, c.notas, c.subtotal, c.envio, c.iva, c.total, c.creada_en AS "creadaEn",
+            -- Sprint 3: motivo (HU-15b), respuesta del cliente (HU-08) y envío a operativa (HU-12)
+            c.motivo_rechazo AS "motivoRechazo", c.respondida_en AS "respondidaEn",
+            c.enviada_operativa_en AS "enviadaOperativaEn",
             json_build_object('nombre', cl.nombre, 'telefono', cl.telefono, 'correo', cl.correo,
                               'empresa', cl.empresa, 'municipio', cl.municipio, 'direccion', cl.direccion,
                               'codigoPostal', cl.codigo_postal, 'colonia', cl.colonia) AS cliente
