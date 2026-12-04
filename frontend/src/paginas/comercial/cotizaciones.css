@@ -28,3 +28,7 @@
 @media (max-width: 640px) {
   .bandeja__filtros .bandeja__busqueda .f-campo { width: 100%; }
 }
+
+/* HU-09 (Chris): enlace «Editar» bajo el folio y botón en el detalle */
+.tabla-f__folio small .tabla-f__editar { font-size: 12px; font-weight: 700; color: var(--f-accion); }
+.detalle-editar { width: 100%; justify-content: center; }

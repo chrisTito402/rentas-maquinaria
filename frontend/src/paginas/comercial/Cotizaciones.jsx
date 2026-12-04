@@ -143,7 +143,13 @@ export default function Cotizaciones() {
                 <tr key={c.id} onClick={() => navegar(`/comercial/cotizaciones/${c.id}`)}>
                   <td className="tabla-f__folio">
                     <Link to={`/comercial/cotizaciones/${c.id}`} onClick={(e) => e.stopPropagation()}>{c.folio}</Link>
-                    <small>{c.origen} · {haceCuanto(c.creadaEn)}</small>
+                    <small>{c.origen} · {haceCuanto(c.creadaEn)}
+                      {/* HU-09 (Chris): cada cotización Pendiente tiene acceso a su edición */}
+                      {c.estado === 'Pendiente' && puedeCapturarCotizacion(usuario.rol) && (
+                        <> · <Link className="tabla-f__editar" to={`/comercial/cotizaciones/${c.id}/editar`} onClick={(e) => e.stopPropagation()}
+                          aria-label={`Editar ${c.folio}`}>Editar</Link></>
+                      )}
+                    </small>
                   </td>
                   <td>
                     <span className="tabla-f__cliente">{c.empresa || c.cliente}</span>
