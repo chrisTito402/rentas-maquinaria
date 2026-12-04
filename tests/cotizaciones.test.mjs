@@ -6,8 +6,9 @@ import { query, pool } from '../backend/src/db.js';
 import { listarEquipos } from '../backend/src/catalogo.js';
 import { rangosOcupados } from '../backend/src/rutas/ocupadas.rutas.js';
 import { cotizacionesAprobadas } from '../backend/src/reservaciones.js';
+import { crearApartado } from '../backend/src/operacion.js';
 import { validarYCalcular, actualizarCotizacion } from '../backend/src/cotizacion.js';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { cifrarUsuario, indiceUsuario, hashContrasena } from '../backend/src/auth/credenciales.js';
 import { hashToken, nombreCookie } from '../backend/src/auth/sesion.js';
@@ -174,6 +175,8 @@ test('HU-14a y HU-15a · se guarda Pendiente con folio y solo una Pendiente se a
 
 // HU-13b · Costo de envío por zona
 const borrarCotizacion = async (id) => {
+  await query('DELETE FROM contratos_firmados WHERE cotizacion_id = $1', [id]);
+  await query('DELETE FROM contratos_datos WHERE cotizacion_id = $1', [id]);
   const { rows } = await query('DELETE FROM cotizaciones WHERE id = $1 RETURNING cliente_id', [id]);
   if (rows.length) await query('DELETE FROM clientes WHERE id = $1', [rows[0].cliente_id]);
 };
@@ -602,11 +605,24 @@ const aceptadaEn = async (t, fechaInicio, fechaFin) => {
 };
 const enviar = (id, cuerpo = {}) => pedir('POST', `/api/cotizaciones/${id}/operativa`, cuerpo);
 const porAsignar = async (id) => (await cotizacionesAprobadas({ query }, id))[0];
+// Simula la copia ya custodiada por HU-11; la ruta de subida y su PDF se prueban por separado.
+const copiaFirmadaDePrueba = async (id) => {
+  const archivo = Buffer.from('%PDF-1.4\n%Solo fixture de prueba\nstartxref\n0\n%%EOF');
+  await query('INSERT INTO contratos_firmados (cotizacion_id, archivo, sha256, usuario_id) VALUES ($1, $2, $3, $4)',
+    [id, archivo, createHash('sha256').update(archivo).digest('hex'), cuentaId]);
+};
 
-test('HU-12 · una Aceptada enviada llega a Operación con sus notas de entrega', async (t) => {
+test('HU-12 · solo una Aceptada con copia firmada llega a Operación con sus notas', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
   const cotizacion = await aceptadaEn(t, '2027-07-01', '2027-07-03');
-  assert.equal(await porAsignar(cotizacion.id), undefined);   // aceptada pero sin enviar: Operación no la ve
+  assert.equal(await porAsignar(cotizacion.id), undefined);
+  const sinFirma = await enviar(cotizacion.id);
+  assert.equal(sinFirma.status, 409);
+  assert.match(sinFirma.datos.error, /copia firmada/);
+  await assert.rejects(crearApartado(cotizacion.id, []), { status: 409 });
+  await assert.rejects(crearApartado(999999, []), { status: 404 });
+  await copiaFirmadaDePrueba(cotizacion.id);
+  assert.equal(await porAsignar(cotizacion.id), undefined); // firmada pero aún no enviada
 
   const { status, datos } = await enviar(cotizacion.id, { notasEntrega: '  Entrar por la puerta 3  ' });
   assert.equal(status, 200);
@@ -633,11 +649,14 @@ test('HU-12 · sin notas también se envía; solo Aceptadas, notas inválidas 40
   const comoAprobada = await enviar(aprobada.id);
   assert.equal(comoAprobada.status, 409);
   assert.match(comoAprobada.datos.error, /aceptó/);
+  assert.equal(await porAsignar(aprobada.id), undefined);
+  await assert.rejects(crearApartado(aprobada.id, []), { status: 409 });
 
   const cotizacion = await aceptadaEn(t, '2027-07-09', '2027-07-11');
   assert.equal((await enviar(cotizacion.id, { notasEntrega: 12 })).status, 400);
   assert.equal((await enviar(cotizacion.id, { notasEntrega: 'x'.repeat(501) })).status, 400);
   assert.equal((await enviar(999999)).status, 404);
+  await copiaFirmadaDePrueba(cotizacion.id);
   const { status, datos } = await enviar(cotizacion.id);
   assert.equal(status, 200);
   assert.equal(datos.notasEntrega, null);
@@ -648,6 +667,7 @@ test('HU-12 · si Operación ya había asignado unidades, las notas llegan a esa
   const cotizacion = await aprobadaEn(t, '2027-07-13', '2027-07-15');
   const unidad = await unidadAsignada(t, cotizacion.id);
   assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
+  await copiaFirmadaDePrueba(cotizacion.id);
   assert.equal((await enviar(cotizacion.id, { notasEntrega: 'Se requiere operador certificado' })).status, 200);
   const { rows: [renta] } = await query('SELECT datos FROM operacion_rentas WHERE id = $1', [unidad]);
   assert.equal(renta.datos.deliveryNotes, 'Se requiere operador certificado');
@@ -697,6 +717,28 @@ test('HU-11 · solo una Aceptada genera su contrato en PDF', async (t) => {
   assert.match((await comoAprobada.json()).error, /aceptó/);
 
   assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
+  const sinDatos = await descargar(ruta);
+  assert.equal(sinDatos.status, 409);
+  assert.match((await sinDatos.json()).error, /datos/i);
+  const anteriores = [
+    'CONTRATO_ARRENDADORA_NOMBRE', 'CONTRATO_ARRENDADORA_RFC',
+    'CONTRATO_ARRENDADORA_DOMICILIO', 'CONTRATO_ARRENDADORA_FIRMANTE',
+  ].map((clave) => [clave, process.env[clave]]);
+  process.env.CONTRATO_ARRENDADORA_NOMBRE = 'Arrendadora Escolar';
+  process.env.CONTRATO_ARRENDADORA_RFC = 'AES010101AB1';
+  process.env.CONTRATO_ARRENDADORA_DOMICILIO = 'Calle Ejemplo 100, Cajeme';
+  process.env.CONTRATO_ARRENDADORA_FIRMANTE = 'Representante Escolar';
+  t.after(() => {
+    for (const [clave, valor] of anteriores) {
+      if (valor === undefined) delete process.env[clave];
+      else process.env[clave] = valor;
+    }
+  });
+  const guardada = await pedir('PATCH', `${ruta}/datos`, {
+    nombreFiscal: 'Cliente Escolar', rfc: 'CES010101AB1',
+    domicilio: 'Calle Ejemplo 200, Cajeme', firmante: 'Cliente de Prueba',
+  });
+  assert.equal(guardada.status, 200);
   const respuesta = await descargar(ruta);
   assert.equal(respuesta.status, 200);
   assert.match(respuesta.headers.get('content-type'), /application\/pdf/);

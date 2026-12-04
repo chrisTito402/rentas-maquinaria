@@ -8,7 +8,7 @@ export async function cotizacionesAprobadas(db, id = null) {
   const { rows: [schema] } = await db.query("SELECT to_regclass('cotizaciones') IS NOT NULL AS comercial");
   if (!schema.comercial) return [];
 
-  // HU-12: también llegan las Aceptadas que Comercial ya envió a operativa, con sus notas de entrega.
+  // Solo llegan las Aceptadas enviadas por Comercial con la copia firmada de su contrato.
   const { rows } = await db.query(`
     SELECT c.id, COALESCE(c.folio, 'COT-' || c.id) AS folio, c.notas_entrega AS "notasEntrega",
            jsonb_build_object('nombre', cl.nombre, 'telefono', trim(cl.telefono),
@@ -24,7 +24,8 @@ export async function cotizacionesAprobadas(db, id = null) {
       JOIN clientes cl ON cl.id = c.cliente_id
       LEFT JOIN cotizacion_equipos ce ON ce.cotizacion_id = c.id
       LEFT JOIN equipos e ON e.id = ce.equipo_id
-     WHERE (c.estado = 'Aprobada' OR (c.estado = 'Aceptada' AND c.enviada_operativa_en IS NOT NULL))
+     WHERE c.estado = 'Aceptada' AND c.enviada_operativa_en IS NOT NULL
+        AND EXISTS (SELECT 1 FROM contratos_firmados f WHERE f.cotizacion_id = c.id)
        AND ($1::int IS NULL OR c.id = $1)
      GROUP BY c.id, cl.id
      ORDER BY c.id DESC

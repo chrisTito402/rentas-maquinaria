@@ -7,7 +7,7 @@ test.afterEach(async ({ page }, info) => {
   await info.attach('Pantalla al terminar', { path: ruta, contentType: 'image/png' });
 });
 
-test('OP-01 | aprobar cotización permite asignar sin preparar ni entregar automáticamente', async ({ page }) => {
+test('OP-01 | responder, adjuntar contrato y enviar permite asignar sin entregar automáticamente', async ({ page }) => {
   const mock = await prepararAPI(page);
   await page.goto('/comercial/cotizaciones');
   await page.getByRole('link', { name: 'COT-0001', exact: true }).click();
@@ -15,6 +15,17 @@ test('OP-01 | aprobar cotización permite asignar sin preparar ni entregar autom
   await expect(page.getByRole('heading', { name: 'Cotización aprobada' })).toBeVisible();
   await expect(page).toHaveURL(/cotizaciones\/1$/);
   expect(mock.estado().rentals).toHaveLength(0);
+  await expect(page.getByRole('link', { name: 'Continuar a asignación' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Registrar respuesta del cliente' }).click();
+  await page.getByRole('region', { name: 'Respuesta del cliente' }).getByRole('button', { name: 'Aceptada', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Enviar a operativa' })).toBeDisabled();
+  await page.getByLabel('PDF firmado (máximo 5 MB)').setInputFiles({
+    name: 'contrato-firmado.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF'),
+  });
+  await page.getByLabel('Confirmo que revisé las firmas antes de adjuntar la copia').check();
+  await page.getByRole('button', { name: 'Guardar copia firmada' }).click();
+  await expect(page.getByRole('button', { name: 'Enviar a operativa' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Enviar a operativa' }).click();
   await page.getByRole('link', { name: 'Continuar a asignación' }).click();
   await expect(page.locator('details.assignment-card')).toHaveAttribute('open', '');
   await expect(page.locator('input[name="unidad"]')).toHaveCount(0);

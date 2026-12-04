@@ -1,0 +1,19 @@
+.contrato-panel { display: flex; flex-direction: column; gap: 16px; padding: 20px; min-width: 0; }
+.contrato-panel__encabezado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.contrato-panel__encabezado h2 { font-size: 18px; }
+.contrato-panel p, .contrato-panel__resumen { color: var(--f-texto-2); font-size: 14px; line-height: 1.5; }
+.contrato-panel__aviso { background: var(--f-aviso-fondo); color: var(--f-aviso); }
+.contrato-panel__form, .contrato-panel__resumen, .contrato-panel__firmado { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.contrato-panel__form { border-top: 1px solid var(--f-borde); padding-top: 16px; }
+.contrato-panel__form h3 { font-size: 15px; }
+.contrato-panel .contrato-panel__casilla { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.45; }
+.contrato-panel .contrato-panel__casilla input[type="checkbox"] { flex: 0 0 18px; width: 18px; height: 18px; min-height: 0; padding: 0; margin-top: 2px; accent-color: var(--f-accion); }
+.contrato-panel__resumen { padding: 12px; border-radius: var(--f-r-md); background: var(--f-fondo); overflow-wrap: anywhere; }
+.contrato-panel__resumen strong { color: var(--f-texto); }
+.contrato-panel__acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.contrato-panel input[type="file"] { width: 100%; min-width: 0; }
+.contrato-panel .f-btn { max-width: 100%; text-align: center; }
+@media (max-width: 600px) {
+  .contrato-panel { padding: 16px; }
+  .contrato-panel__acciones .f-btn, .contrato-panel > .f-btn, .contrato-panel__firmado .f-btn { width: 100%; }
+}

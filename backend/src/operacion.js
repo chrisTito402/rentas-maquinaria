@@ -91,7 +91,11 @@ export function crearApartado(cotizacionId, unidades, autor) {
     const actual = await leer(db);
     if (actual.rentals.some(renta => renta.cotizacionId === cotizacionId)) return leerPanel(db);
     const [cotizacion] = await cotizacionesAprobadas(db, cotizacionId);
-    if (!cotizacion) throw errorHttp(404, 'No se encontró una cotización aprobada con ese folio.');
+    if (!cotizacion) {
+      const { rowCount } = await db.query('SELECT 1 FROM cotizaciones WHERE id = $1', [cotizacionId]);
+      if (!rowCount) throw errorHttp(404, 'Cotización no encontrada.');
+      throw errorHttp(409, 'La cotización debe estar aceptada, con contrato firmado y enviada a operativa antes de asignar unidades.');
+    }
     await guardar(db, asignarUnidades(actual, cotizacion, unidades, autor));
     return leerPanel(db);
   });

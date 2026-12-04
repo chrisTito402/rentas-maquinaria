@@ -30,6 +30,9 @@ r.post('/:id/operativa', async (req, res) => {
     if (!cotizacion) throw errorHttp(404, 'Cotización no encontrada');
     if (cotizacion.estado !== 'Aceptada') throw errorHttp(409, 'Solo se envían a operativa las cotizaciones que el cliente aceptó.');
     if (cotizacion.enviada_operativa_en) throw errorHttp(409, 'Esta cotización ya se envió a operativa.');
+    const { rowCount: firmado } = await db.query(
+      'SELECT 1 FROM contratos_firmados WHERE cotizacion_id = $1', [id]);
+    if (!firmado) throw errorHttp(409, 'Adjunta la copia firmada del contrato antes de enviar la cotización a operativa.');
 
     const { rows: [enviada] } = await db.query(
       `UPDATE cotizaciones SET enviada_operativa_en = NOW(), notas_entrega = $2

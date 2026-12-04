@@ -60,11 +60,17 @@ test('R1 · en el PDF de una Aprobada los 15 días cuentan desde que se aprobó'
 // HU-11 · Contrato de renta
 test('HU-11 · el contrato usa el folio CTR, lleva el total con IVA y genera un PDF', async () => {
   const aceptada = { ...ejemplo, estado: 'Aceptada', respondidaEn: '2026-11-22T18:00:00.000Z' };
+  const partes = {
+    arrendadora: { nombreFiscal: 'Rentas del Sur S.A. de C.V.', rfc: 'RSU010101AB1',
+      domicilio: 'Av. Ejemplo 123, Cajeme, Sonora', firmante: 'Representante de prueba' },
+    cliente: { nombreFiscal: 'Constructora Valle del Yaqui', rfc: 'CVY010101AB1',
+      domicilio: 'Calle Industrial 200, Cajeme, Sonora', firmante: 'Ana Valenzuela Ochoa' },
+  };
   assert.equal(folioContrato('COT-0048'), 'CTR-0048');
   const textoClausulas = clausulas(aceptada).map(([, c]) => c).join(' ');
   assert.match(textoClausulas, /\$9,512\.00 con IVA/);
   assert.match(textoClausulas, /COT-0048/);
-  const pdf = await generarContrato(aceptada, new Date('2026-11-23T12:00:00Z'));
+  const pdf = await generarContrato(aceptada, partes, new Date('2026-11-23T12:00:00Z'));
   assert.ok(pdf.subarray(0, 5).toString() === '%PDF-');
   assert.ok(paginas(pdf) >= 1 && paginas(pdf) <= 2);
 });
