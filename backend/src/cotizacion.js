@@ -10,6 +10,7 @@ import { buscarChoque, mensajeChoque } from '../../compartido/ocupadas.js';
 import { esPasada } from '../../compartido/fechas.js';
 import { rangosOcupados } from './rutas/ocupadas.rutas.js';
 import { buscarCodigoPostal, hayCatalogo } from './codigosPostales.js';
+import { vencerCotizaciones } from './vigencia.js';
 
 const esObjeto = (valor) => valor !== null && typeof valor === 'object' && !Array.isArray(valor);
 const CAMPOS_CLIENTE = { nombre: 150, telefono: 10, correo: 100, empresa: 100, municipio: 60, direccion: 200, codigoPostal: 5, colonia: 100 };
@@ -166,8 +167,34 @@ export async function crearCotizacion(cuerpo, origen) {
   });
 }
 
-// HU-09 (Chris): editar una cotización Pendiente. La firma queda lista; se llena en esa historia.
-// recibe el mismo cuerpo que /panel · regresará { id, folio, total }
-export async function actualizarCotizacion(id, cuerpo) {   // eslint-disable-line no-unused-vars
-  throw errorHttp(501, 'Pendiente: HU-09');
+// HU-09 (Chris): editar una cotización Pendiente con el mismo cuerpo que /panel.
+// Aplica las mismas validaciones que al crear (validarYCalcular) y conserva folio, origen y creada_en.
+// regresa: { id, folio, total }   ·   404 si no existe · 409 si no está Pendiente o sus fechas chocan · 400 datos inválidos
+export async function actualizarCotizacion(id, cuerpo) {
+  revisarCuerpo(cuerpo);
+  return enTransaccion(async (db) => {
+    await vencerCotizaciones(db);   // A1: una que ya pasó sus 15 días no se edita
+    const { rows: [actual] } = await db.query(
+      'SELECT folio, cliente_id, estado FROM cotizaciones WHERE id = $1 FOR UPDATE', [id]);
+    if (!actual) throw errorHttp(404, 'Cotización no encontrada');
+    if (actual.estado !== 'Pendiente') throw errorHttp(409, 'Solo se editan cotizaciones Pendientes');
+
+    const { cliente, lineas, costos } = await validarYCalcular(db, cuerpo, { origen: 'Panel', sinCotizacion: id });
+    // Cada cotización tiene su propio registro de cliente: se actualiza en su lugar.
+    await db.query(
+      `UPDATE clientes SET nombre = $2, telefono = $3, correo = $4, empresa = $5, municipio = $6, direccion = $7,
+              codigo_postal = $8, colonia = $9
+        WHERE id = $1`,
+      [actual.cliente_id, cliente.nombre, cliente.telefono, cliente.correo, cliente.empresa || null, cliente.municipio,
+        cliente.direccion, cliente.codigoPostal, cliente.colonia],
+    );
+    await db.query(
+      `UPDATE cotizaciones SET notas = $2, subtotal = $3, envio = $4, iva = $5, total = $6, actualizada_en = NOW()
+        WHERE id = $1`,
+      [id, cuerpo.notas?.trim() || null, costos.subtotal, costos.envio, costos.iva, costos.total],
+    );
+    await db.query('DELETE FROM cotizacion_equipos WHERE cotizacion_id = $1', [id]);
+    await insertarLineas(db, id, lineas);
+    return { id, folio: actual.folio, total: costos.total };
+  });
 }

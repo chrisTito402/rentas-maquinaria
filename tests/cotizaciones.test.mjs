@@ -477,8 +477,96 @@ test('BASE Sprint 3 · validarYCalcular calcula sin guardar nada', async (t) => 
   }
 });
 
-test('BASE Sprint 3 · editar responde 501 hasta HU-09', async () => {
-  await assert.rejects(actualizarCotizacion(1, solicitud), { status: 501 });
+
+// HU-09 · Modificar cotización
+const lineaEdicion = (fechaInicio, fechaFin, cantidad = 1) => ({ equipoId: 3, cantidad, fechaInicio, fechaFin });
+const crearPanel = async (t, lineas) => {
+  const creada = await pedir('POST', '/api/cotizaciones/panel', { ...solicitud, lineas });
+  assert.equal(creada.status, 201);
+  t.after(() => borrarCotizacion(creada.datos.id));
+  return creada.datos;
+};
+
+test('HU-09 · editar una Pendiente recalcula el total y conserva folio, origen y fecha de creación', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const creada = await crearPanel(t, [lineaEdicion('2027-06-01', '2027-06-03')]);
+  const antes = (await query('SELECT folio, origen, creada_en FROM cotizaciones WHERE id = $1', [creada.id])).rows[0];
+
+  const editada = await pedir('PUT', `/api/cotizaciones/${creada.id}`, {
+    cliente: { ...solicitud.cliente, nombre: 'Cliente Editado', municipio: 'Navojoa', codigoPostal: '85800', colonia: 'Navojoa Centro' },
+    notas: 'Notas nuevas',
+    lineas: [lineaEdicion('2027-06-01', '2027-06-05', 2), { equipoId: 1, cantidad: 1, fechaInicio: '2027-06-02', fechaFin: '2027-06-02' }],
+  });
+  assert.equal(editada.status, 200);
+  assert.equal(editada.datos.folio, creada.folio);
+  assert.notEqual(editada.datos.total, creada.total);
+
+  const { datos } = await pedir('GET', `/api/cotizaciones/${creada.id}`);
+  assert.equal(datos.total, editada.datos.total);
+  assert.equal(datos.cliente.nombre, 'Cliente Editado');
+  assert.equal(datos.cliente.municipio, 'Navojoa');
+  assert.equal(datos.notas, 'Notas nuevas');
+  assert.equal(datos.envio, 3 * 1200);                                 // 3 unidades × $1,200 (zona 2)
+  assert.deepEqual(datos.lineas.map((l) => [l.equipoId, l.cantidad, l.fechaInicio, l.fechaFin]),
+    [[3, 2, '2027-06-01', '2027-06-05'], [1, 1, '2027-06-02', '2027-06-02']]);
+  const despues = (await query('SELECT folio, origen, creada_en, estado, actualizada_en FROM cotizaciones WHERE id = $1', [creada.id])).rows[0];
+  assert.deepEqual([despues.folio, despues.origen, despues.creada_en.getTime(), despues.estado],
+    [antes.folio, antes.origen, antes.creada_en.getTime(), 'Pendiente']);
+  assert.ok(despues.actualizada_en);
+});
+
+test('HU-09 · solo se editan Pendientes: una Aprobada o Vencida responde 409 y una que no existe 404', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cuerpo = { ...solicitud, lineas: [lineaEdicion('2027-07-01', '2027-07-02')] };
+  const aprobada = await crearPanel(t, cuerpo.lineas);
+  assert.equal((await pedir('PATCH', `/api/cotizaciones/${aprobada.id}/aprobar`)).status, 200);
+  const r1 = await pedir('PUT', `/api/cotizaciones/${aprobada.id}`, cuerpo);
+  assert.equal(r1.status, 409);
+  assert.match(r1.datos.error, /Pendientes/);
+
+  const vieja = await crearPanel(t, [lineaEdicion('2027-07-10', '2027-07-11')]);
+  await query("UPDATE cotizaciones SET creada_en = NOW() - INTERVAL '16 days' WHERE id = $1", [vieja.id]);
+  assert.equal((await pedir('PUT', `/api/cotizaciones/${vieja.id}`, cuerpo)).status, 409);
+
+  assert.equal((await pedir('PUT', '/api/cotizaciones/999999', cuerpo)).status, 404);
+  assert.equal((await pedir('PUT', '/api/cotizaciones/abc', cuerpo)).status, 404);
+});
+
+test('HU-09 · se aplican las validaciones de crear: fechas apartadas dan 409 y datos inválidos 400 sin cambiar nada', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const apartada = await crearPanel(t, [lineaEdicion('2027-08-10', '2027-08-12')]);
+  assert.equal((await pedir('PATCH', `/api/cotizaciones/${apartada.id}/aprobar`)).status, 200);
+  const editar = await crearPanel(t, [lineaEdicion('2027-08-20', '2027-08-21')]);
+
+  const choca = await pedir('PUT', `/api/cotizaciones/${editar.id}`, { ...solicitud, lineas: [lineaEdicion('2027-08-11', '2027-08-13')] });
+  assert.equal(choca.status, 409);
+  const sinEquipos = await pedir('PUT', `/api/cotizaciones/${editar.id}`, { ...solicitud, lineas: [] });
+  assert.equal(sinEquipos.status, 400);
+  const malCliente = await pedir('PUT', `/api/cotizaciones/${editar.id}`, { ...solicitud, cliente: { ...solicitud.cliente, telefono: '123' }, lineas: [lineaEdicion('2027-08-20', '2027-08-21')] });
+  assert.equal(malCliente.status, 400);
+  assert.ok(malCliente.datos.errores.telefono);
+
+  const { datos } = await pedir('GET', `/api/cotizaciones/${editar.id}`);
+  assert.equal(datos.total, editar.total);
+  assert.deepEqual(datos.lineas.map((l) => [l.fechaInicio, l.fechaFin]), [['2027-08-20', '2027-08-21']]);
+});
+
+test('HU-09 · una cotización que el cliente regresó por cambios (otra vez Pendiente) se puede editar', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await crearPanel(t, [lineaEdicion('2027-09-01', '2027-09-03')]);
+  assert.equal((await pedir('PATCH', `/api/cotizaciones/${cotizacion.id}/aprobar`)).status, 200);
+  // HU-08 (Katia) regresa la cotización a Pendiente cuando el cliente pide cambios.
+  await query("UPDATE cotizaciones SET estado = 'Pendiente' WHERE id = $1", [cotizacion.id]);
+  const editada = await pedir('PUT', `/api/cotizaciones/${cotizacion.id}`, { ...solicitud, lineas: [lineaEdicion('2027-09-01', '2027-09-04')] });
+  assert.equal(editada.status, 200);
+  assert.equal(editada.datos.folio, cotizacion.folio);
+});
+
+test('HU-09 · sin sesión no se puede editar', async () => {
+  const respuesta = await fetch(origen + '/api/cotizaciones/1', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(solicitud),
+  });
+  assert.equal(respuesta.status, 401);
 });
 
 // HU-08 · Registrar respuesta del cliente
