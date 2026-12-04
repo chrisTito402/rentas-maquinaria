@@ -4,8 +4,7 @@
 // Uso: <ElegirMunicipio abierto valor={municipio} accion="Agregar a mi cotización"
 //                       onElegir={(m) => ...} onCerrar={() => ...} />
 import { useEffect, useRef, useState } from 'react';
-import { MUNICIPIOS } from '@compartido/constantes.js';
-import { calcularEnvio } from '@compartido/costos.js';
+import { calcularEnvio, MUNICIPIOS_CON_ENTREGA } from '@compartido/costos.js';
 import { dinero } from '@compartido/formato.js';
 import TelefonoContacto from './TelefonoContacto.jsx';
 
@@ -44,7 +43,8 @@ export default function ElegirMunicipio({ abierto, valor = '', accion = 'Guardar
         <p>Lo necesitamos para calcular el envío de tu cotización. Puedes cambiarlo después.</p>
         <fieldset className="municipios">
           <legend>Municipio de entrega</legend>
-          {MUNICIPIOS.map((m) => {
+          {/* Retro del Sprint 2: los de fuera de zona ya no aparecen; abajo queda el teléfono */}
+          {MUNICIPIOS_CON_ENTREGA.map((m) => {
             const sinServicio = calcularEnvio(m, 1).fueraDeZona;
             return (
               <label key={m} className={`municipios__opcion${elegido === m ? ' municipios__opcion--elegida' : ''}${sinServicio ? ' municipios__opcion--fuera' : ''}`}>
@@ -55,6 +55,7 @@ export default function ElegirMunicipio({ abierto, valor = '', accion = 'Guardar
             );
           })}
         </fieldset>
+        <p className="f-campo__ayuda"><TelefonoContacto pregunta="¿No ves tu municipio?" /></p>
         {fuera?.fueraDeZona && <p className="f-alerta f-alerta--error" role="alert">{fuera.motivo}<TelefonoContacto /></p>}
         <div className="dialogo__acciones">
           <button type="button" className="f-btn f-btn--secundario" onClick={onCerrar}>Cancelar</button>

@@ -1,5 +1,5 @@
 // Dueño: Chris · HU-13a Costo de la renta (KAN-10) y HU-13b Costo de envío por zona (KAN-53)
-import { IVA, ZONAS_ENVIO, KM_MUNICIPIO } from './constantes.js';
+import { IVA, ZONAS_ENVIO, KM_MUNICIPIO, MUNICIPIOS } from './constantes.js';
 
 const MILISEGUNDOS_DIA = 24 * 60 * 60 * 1000;
 
@@ -32,6 +32,9 @@ export function calcularEnvio(municipio, unidades) {
   const n = Number.isInteger(unidades) && unidades > 0 ? unidades : 0;
   return { zona: zona.zona, tarifa: zona.tarifa, envio: zona.tarifa * n };
 }
+
+// Retro del Sprint 2: solo se ofrecen como opción los municipios donde sí entregamos.
+export const MUNICIPIOS_CON_ENTREGA = MUNICIPIOS.filter((m) => !calcularEnvio(m, 1).fueraDeZona);
 
 // lineas: [{ tarifaDia, cantidad, fechaInicio, fechaFin, ...lo que sea }]
 // municipio (opcional, HU-13b): si viene, se suma el envío por unidad y el IVA va sobre renta + envío.
