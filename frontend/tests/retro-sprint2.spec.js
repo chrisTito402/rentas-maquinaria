@@ -19,7 +19,7 @@ test('Retro Sprint 2 · solo se eligen municipios con entrega y un C.P. lejano o
 
   await page.getByLabel('Código postal').fill('83000');
   await expect(page.getByText('Es de Hermosillo: todavía no entregamos ahí.')).toBeVisible();
-  await expect(page.getByRole('link', { name: '644 123 4567' })).toHaveAttribute('href', 'tel:+526441234567');
+  await expect(page.getByRole('link', { name: '644 211 6428' })).toHaveAttribute('href', 'tel:+526442116428');
   await expect(municipio).toHaveValue('');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/retro-cp-lejano.png', fullPage: true });
@@ -34,7 +34,7 @@ test('Retro Sprint 2 · el diálogo «¿A dónde llevamos el equipo?» no ofrece
   await expect(dialogo.getByRole('radio', { name: /Cajeme/ })).toHaveCount(1);
   await expect(dialogo.getByRole('radio', { name: /Hermosillo/ })).toHaveCount(0);
   await expect(dialogo.getByText('¿No ves tu municipio?')).toBeVisible();
-  await expect(dialogo.getByRole('link', { name: '644 123 4567' })).toBeVisible();
+  await expect(dialogo.getByRole('link', { name: '644 211 6428' })).toBeVisible();
   await page.screenshot({ path: 'test-results/retro-dialogo-municipio.png', fullPage: true });
 });
 

@@ -20,7 +20,7 @@ export function contarDias(fechaInicio, fechaFin) {
 
 // HU-13b · El envío se cobra por cada unidad (2 montacargas = 2 envíos), según la zona del municipio.
 // calcularEnvio('Navojoa', 2)    -> { zona: 2, tarifa: 1200, envio: 2400 }
-// calcularEnvio('Hermosillo', 1) -> { fueraDeZona: true, motivo: 'No entregamos en Hermosillo: …' }
+// calcularEnvio('Hermosillo', 1) -> { fueraDeZona: true, motivo: 'Elige el municipio de entrega.' } (no se atiende, R2)
 export function calcularEnvio(municipio, unidades) {
   const km = KM_MUNICIPIO[municipio];
   if (km === undefined) return { fueraDeZona: true, motivo: 'Elige el municipio de entrega.' };

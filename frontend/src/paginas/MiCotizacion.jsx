@@ -102,10 +102,10 @@ export default function MiCotizacion() {
           <li>Tú decides si la aceptas. Hasta entonces no hay cobro ni compromiso.</li>
         </ol>
       </div>
-      {/* Ajuste A1: vigencia de 15 días naturales */}
+      {/* A1 + R1: la solicitud espera 15 días; ya aprobada, los precios se respetan 15 días desde la aprobación */}
       <p className="solicitud-nota">
-        Tu cotización es válida por {DIAS_VIGENCIA} días naturales, hasta el <strong>{fechaVigencia(recibida.creadaEn ?? Date.now())}</strong>.
-        Si para esa fecha no se confirma, se cancela automáticamente y puedes pedir una nueva.
+        Revisaremos tu solicitud antes del <strong>{fechaVigencia(recibida.creadaEn ?? Date.now())}</strong>.
+        Cuando te enviemos la cotización aprobada, sus precios se respetan {DIAS_VIGENCIA} días naturales desde ese día.
       </p>
       <div className="confirmacion__acciones">
         <Link className="f-btn f-btn--primario" to="/">Ir al catálogo de maquinaria</Link>

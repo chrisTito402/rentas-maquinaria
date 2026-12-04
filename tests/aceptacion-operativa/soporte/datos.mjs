@@ -4,7 +4,7 @@ import { applyOperation } from '../../../compartido/operacion/operaciones.js';
 export const cotizacion = () => ({
   id: 1, folio: 'COT-0001', cliente: {
     nombre: 'Constructora del Norte', telefono: '6621234567', correo: 'obra@example.com',
-    direccion: 'Avenida principal 10', municipio: 'Hermosillo', empresa: 'Obras del Norte',
+    direccion: 'Avenida principal 10', municipio: 'Navojoa', empresa: 'Obras del Norte',
   },
   lineas: [{ id: 1, equipoId: 1, equipo: 'Montacargas', modelo: 'M1', tipo: 'Carga', cantidad: 2,
     inicio: '2026-11-09', fin: '2026-11-15', fechaInicio: '2026-11-09', fechaFin: '2026-11-15',

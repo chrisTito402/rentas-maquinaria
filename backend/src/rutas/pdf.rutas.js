@@ -15,7 +15,7 @@ r.get('/:id/pdf', async (req, res) => {
   if (!Number.isSafeInteger(id) || id < 1) throw errorHttp(400, 'Id de cotización inválido');
   const { rows: [cotizacion] } = await query(
     `SELECT c.folio, c.estado, c.origen, c.notas, c.subtotal, c.envio, c.iva, c.total,
-            c.creada_en AS "creadaEn", c.respondida_en AS "respondidaEn",
+            c.creada_en AS "creadaEn", c.respondida_en AS "respondidaEn", c.aprobada_en AS "aprobadaEn",
             json_build_object('nombre', cl.nombre, 'telefono', cl.telefono, 'correo', cl.correo,
                               'empresa', cl.empresa, 'municipio', cl.municipio, 'direccion', cl.direccion,
                               'codigoPostal', cl.codigo_postal, 'colonia', cl.colonia) AS cliente

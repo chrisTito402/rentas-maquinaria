@@ -55,6 +55,7 @@ CREATE TABLE cotizaciones (
   respondida_en         TIMESTAMPTZ,   -- HU-08
   enviada_operativa_en  TIMESTAMPTZ,   -- HU-12
   notas_entrega         VARCHAR(500),  -- HU-12
+  aprobada_en           TIMESTAMPTZ,   -- R1: los 15 días cuentan desde la aprobación
   actualizada_en        TIMESTAMPTZ    -- HU-09
 );
 
