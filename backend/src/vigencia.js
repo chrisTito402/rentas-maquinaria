@@ -5,12 +5,13 @@ import { DIAS_VIGENCIA } from '../../compartido/vigencia.js';
 // Pasa a «Vencida» las cotizaciones Pendientes o Aprobadas con más de 15 días naturales.
 // No vence una Aprobada a la que Operación ya le asignó unidades (ya la están preparando)
 // ni una Aceptada por el cliente. Al dejar de estar Aprobada, sus fechas quedan libres.
+// HU-08: si el cliente pidió cambios, los 15 días vuelven a contar desde esa respuesta (respondida_en).
 // Regresa los folios que vencieron.
 export async function vencerCotizaciones(db = pool) {
   const { rows } = await db.query(
     `UPDATE cotizaciones c SET estado = 'Vencida'
       WHERE c.estado IN ('Pendiente', 'Aprobada')
-        AND c.creada_en + make_interval(days => $1::int) <= NOW()
+        AND COALESCE(c.respondida_en, c.creada_en) + make_interval(days => $1::int) <= NOW()
         AND NOT EXISTS (SELECT 1 FROM operacion_rentas r WHERE r.datos ->> 'cotizacionId' = c.id::text)
       RETURNING c.folio`,
     [DIAS_VIGENCIA],
