@@ -77,3 +77,19 @@ test('HU-12 · el rol de solo consulta no puede enviarla', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Enviar a operativa' })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Notas de entrega para operativa' })).toHaveCount(0);
 });
+
+test('Frame 3d · la Aceptada también descarga su PDF, sin el botón de WhatsApp', async ({ page }) => {
+  await preparar(page);
+  await page.route('**/api/cotizaciones/48/pdf', route => route.fulfill({
+    contentType: 'application/pdf',
+    headers: { 'Content-Disposition': 'attachment; filename="COT-0048.pdf"' },
+    body: Buffer.from('%PDF-1.4\n%%EOF'),
+  }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/comercial/cotizaciones/48');
+  const descarga = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar PDF' }).click();
+  expect((await descarga).suggestedFilename()).toBe('COT-0048.pdf');
+  await expect(page.getByRole('link', { name: 'Enviar por WhatsApp' })).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/aceptada-pdf-escritorio.png', fullPage: true });
+});

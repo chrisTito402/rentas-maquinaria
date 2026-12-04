@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generarPdfCotizacion } from '../backend/src/pdf-cotizacion.js';
+import { generarPdfCotizacion, lineaEstado } from '../backend/src/pdf-cotizacion.js';
 
 const ejemplo = {
   folio: 'COT-0048', estado: 'Aprobada', origen: 'Panel',
@@ -35,4 +35,18 @@ test('HU-07 · muchas líneas caben en varias páginas, sin páginas vacías al 
   });
   assert.ok(paginas(pdf) >= 2);
   assert.ok(paginas(pdf) <= 4);
+});
+
+test('A1 · el PDF cuenta los 15 días desde la respuesta si el cliente pidió cambios', () => {
+  assert.match(lineaEstado(ejemplo), /^Aprobada · Recibida el 20 de noviembre de 2026 · Válida hasta el 05 de diciembre de 2026/);
+  const reaprobada = lineaEstado({ ...ejemplo, respondidaEn: '2026-11-28T18:00:00.000Z' });
+  assert.match(reaprobada, /Recibida el 20 de noviembre de 2026 · Válida hasta el 13 de diciembre de 2026/);
+});
+
+test('Frame 3d · el PDF de una Aceptada dice cuándo la aceptó en lugar de la vigencia', async () => {
+  const aceptada = { ...ejemplo, estado: 'Aceptada', respondidaEn: '2026-11-22T18:00:00.000Z' };
+  const linea = lineaEstado(aceptada);
+  assert.match(linea, /^Aceptada · Recibida el 20 de noviembre de 2026 · Aceptada por el cliente el 22 de noviembre de 2026/);
+  assert.doesNotMatch(linea, /Válida hasta/);
+  assert.ok((await generarPdfCotizacion(aceptada)).subarray(0, 5).toString() === '%PDF-');
 });

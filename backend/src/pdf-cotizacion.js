@@ -4,6 +4,21 @@ import sharp from 'sharp';
 import { dinero, fecha } from '../../compartido/formato.js';
 import { venceEl } from '../../compartido/vigencia.js';
 
+const diaLargo = (valor) => new Date(valor).toLocaleDateString('es-MX', {
+  day: '2-digit', month: 'long', year: 'numeric', timeZone: 'America/Hermosillo',
+});
+
+// Línea bajo el título del PDF.
+// A1 + HU-08: si el cliente pidió cambios, los 15 días cuentan desde su respuesta (igual que vigencia.js del backend).
+// Una Aceptada ya no vence, así que en lugar de la vigencia dice cuándo la aceptó.
+export function lineaEstado({ estado, creadaEn, respondidaEn, origen }) {
+  const recibida = `Recibida el ${diaLargo(creadaEn)}`;
+  const plazo = estado === 'Aceptada'
+    ? `Aceptada por el cliente el ${diaLargo(respondidaEn ?? creadaEn)}`
+    : `Válida hasta el ${diaLargo(venceEl(respondidaEn ?? creadaEn))}`;
+  return `${estado} · ${recibida} · ${plazo} · Origen: ${origen}`;
+}
+
 const COLOR = {
   tinta: '#0f172a',
   secundario: '#475569',
@@ -79,15 +94,8 @@ function dibujar(doc, cotizacion, logoPng) {
 
   doc.font('Helvetica-Bold').fontSize(20).fillColor(COLOR.tinta)
     .text(`Cotización ${folio}`, MARGEN, 119, { width: 511 });
-  const recibida = new Date(cotizacion.creadaEn).toLocaleDateString('es-MX', {
-    day: '2-digit', month: 'long', year: 'numeric', timeZone: 'America/Hermosillo',
-  });
-  // A1: vigencia de 15 días naturales desde que se pidió
-  const vigente = venceEl(cotizacion.creadaEn).toLocaleDateString('es-MX', {
-    day: '2-digit', month: 'long', year: 'numeric', timeZone: 'America/Hermosillo',
-  });
   doc.font('Helvetica').fontSize(10).fillColor(COLOR.secundario)
-    .text(`Aprobada · Recibida el ${recibida} · Válida hasta el ${vigente} · Origen: ${cotizacion.origen}`, MARGEN, 150, { width: 511 });
+    .text(lineaEstado(cotizacion), MARGEN, 150, { width: 511 });
 
   const ancho = 228;
   const nombre = cliente.nombre;

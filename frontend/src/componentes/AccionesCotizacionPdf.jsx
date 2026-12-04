@@ -5,7 +5,9 @@ import './accionesCotizacionPdf.css';
 export default function AccionesCotizacionPdf({ cotizacion }) {
   const [descargando, setDescargando] = useState(false);
   const [error, setError] = useState('');
-  if (cotizacion.estado !== 'Aprobada') return null;
+  if (!['Aprobada', 'Aceptada'].includes(cotizacion.estado)) return null;
+  // Frame 3d: ya aceptada solo se descarga; WhatsApp es para mandarla al cliente cuando está Aprobada.
+  const paraEnviar = cotizacion.estado === 'Aprobada';
 
   const whatsapp = enlaceWhatsApp(cotizacion);
 
@@ -44,14 +46,14 @@ export default function AccionesCotizacionPdf({ cotizacion }) {
       <button className="f-btn f-btn--secundario" type="button" onClick={descargar} disabled={descargando}>
         {descargando ? 'Preparando PDF…' : 'Descargar PDF'}
       </button>
-      {whatsapp ? (
+      {paraEnviar && (whatsapp ? (
         <a className="f-btn f-btn--primario" href={whatsapp} target="_blank" rel="noopener noreferrer">
           Enviar por WhatsApp
         </a>
       ) : (
         <span className="f-alerta f-alerta--error">Falta un teléfono válido para abrir WhatsApp.</span>
-      )}
-      <p>Descarga el PDF y adjúntalo manualmente en el chat. No se envía al aprobar la cotización.</p>
+      ))}
+      {paraEnviar && <p>Descarga el PDF y adjúntalo manualmente en el chat. No se envía al aprobar la cotización.</p>}
       {error && <p className="f-alerta f-alerta--error" role="alert">{error}</p>}
     </div>
   );
