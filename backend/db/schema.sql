@@ -54,6 +54,7 @@ CREATE TABLE cotizaciones (
   motivo_rechazo        TEXT,          -- HU-15b
   respondida_en         TIMESTAMPTZ,   -- HU-08
   enviada_operativa_en  TIMESTAMPTZ,   -- HU-12
+  notas_entrega         VARCHAR(500),  -- HU-12
   actualizada_en        TIMESTAMPTZ    -- HU-09
 );
 

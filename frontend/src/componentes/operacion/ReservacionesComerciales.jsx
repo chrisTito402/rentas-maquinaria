@@ -28,6 +28,8 @@ export default function ReservacionesComerciales({ reservaciones, onAssign, foco
         <details key={cotizacion.id} className="assignment-card" open={String(cotizacion.id) === foco ? true : undefined}>
           <summary><strong>{cotizacion.folio} · {cotizacion.cliente.nombre}</strong> · Pendiente de asignación</summary>
           <p>{cotizacion.cliente.telefono} · {cotizacion.cliente.direccion}</p>
+          {/* HU-12: notas que Comercial escribió al enviarla a operativa */}
+          {cotizacion.notasEntrega && <p><strong>Notas de entrega:</strong> {cotizacion.notasEntrega}</p>}
           <Link to={'/comercial/cotizaciones/' + cotizacion.id}>Revisar cotización completa</Link>
           {onAssign ? <form onSubmit={event => asignar(event, cotizacion)}>
             {cotizacion.lineas.map(linea => <p key={linea.id}>{linea.cantidad} × {linea.equipo} · {fecha(linea.inicio)} al {fecha(linea.fin)}</p>)}

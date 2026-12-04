@@ -1,0 +1,5 @@
+/* Dueña: Katia · HU-12 · botón «Enviar a operativa» del frame 3d */
+.enviar-operativa { display: flex; flex-direction: column; gap: 10px; }
+.enviar-operativa .f-btn { width: 100%; min-height: 48px; font-size: 15px; }
+.enviar-operativa .f-alerta { margin: 0; }
+.enviar-operativa p.enviar-operativa__ayuda { margin: 0; font-size: 12px; line-height: 1.5; color: var(--f-texto-2); }
