@@ -2,20 +2,21 @@ import { readFile } from 'node:fs/promises';
 import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
 import { dinero, fecha } from '../../compartido/formato.js';
-import { venceEl } from '../../compartido/vigencia.js';
+import { venceEl, inicioVigencia } from '../../compartido/vigencia.js';
 
 const diaLargo = (valor) => new Date(valor).toLocaleDateString('es-MX', {
   day: '2-digit', month: 'long', year: 'numeric', timeZone: 'America/Hermosillo',
 });
 
 // Línea bajo el título del PDF.
-// A1 + HU-08: si el cliente pidió cambios, los 15 días cuentan desde su respuesta (igual que vigencia.js del backend).
+// R1: los 15 días cuentan desde la aprobación (compartido/vigencia.js).
 // Una Aceptada ya no vence, así que en lugar de la vigencia dice cuándo la aceptó.
-export function lineaEstado({ estado, creadaEn, respondidaEn, origen }) {
+export function lineaEstado(cotizacion) {
+  const { estado, creadaEn, respondidaEn, origen } = cotizacion;
   const recibida = `Recibida el ${diaLargo(creadaEn)}`;
   const plazo = estado === 'Aceptada'
     ? `Aceptada por el cliente el ${diaLargo(respondidaEn ?? creadaEn)}`
-    : `Válida hasta el ${diaLargo(venceEl(respondidaEn ?? creadaEn))}`;
+    : `Válida hasta el ${diaLargo(venceEl(inicioVigencia(cotizacion)))}`;
   return `${estado} · ${recibida} · ${plazo} · Origen: ${origen}`;
 }
 

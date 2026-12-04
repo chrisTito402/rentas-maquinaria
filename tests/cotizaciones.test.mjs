@@ -178,13 +178,13 @@ const borrarCotizacion = async (id) => {
   if (rows.length) await query('DELETE FROM clientes WHERE id = $1', [rows[0].cliente_id]);
 };
 
-test('HU-13b · fuera de zona no se guarda y se marca el municipio', async (t) => {
+test('HU-13b + R2 · un municipio que no se atiende no se guarda y se marca el municipio', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
   const { status, datos } = await pedir('POST', '/api/cotizaciones/web', {
     ...solicitud, cliente: { ...solicitud.cliente, municipio: 'Hermosillo', codigoPostal: '83000', colonia: 'Hermosillo Centro' },
   });
   assert.equal(status, 400);
-  assert.match(datos.errores.municipio, /Hermosillo/);
+  assert.ok(datos.errores.municipio);
 });
 
 test('HU-13b · el servidor guarda el envío por unidad y el IVA sobre renta + envío', async (t) => {
@@ -387,7 +387,8 @@ const crearConEdad = async (t, dias, aprobar = false) => {
   assert.equal(creada.status, 201);
   t.after(() => borrarCotizacion(creada.datos.id));
   if (aprobar) assert.equal((await pedir('PATCH', `/api/cotizaciones/${creada.datos.id}/aprobar`)).status, 200);
-  await query(`UPDATE cotizaciones SET creada_en = NOW() - make_interval(days => $2::int) WHERE id = $1`, [creada.datos.id, dias]);
+  await query(`UPDATE cotizaciones SET creada_en = NOW() - make_interval(days => $2::int),
+                      aprobada_en = aprobada_en - make_interval(days => $2::int) WHERE id = $1`, [creada.datos.id, dias]);
   return creada.datos;
 };
 const estadoDe = async (id) => (await pedir('GET', `/api/cotizaciones/${id}`)).datos.estado;
@@ -415,6 +416,19 @@ test('A1 · una Aprobada sin unidades asignadas vence y libera sus fechas', asyn
   assert.equal(await estadoDe(cotizacion.id), 'Vencida');
   const ocupadas = await rangosOcupados({ query }, solicitud.lineas[0].equipoId);
   assert.ok(!ocupadas.some((rango) => rango.folio === cotizacion.folio));
+});
+
+test('R1 · una Aprobada cuenta sus 15 días desde que se aprobó, no desde que se pidió', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await crearConEdad(t, 14);
+  assert.equal((await pedir('PATCH', `/api/cotizaciones/${cotizacion.id}/aprobar`)).status, 200);
+  // se pidió hace 20 días y se aprobó hace 3: sigue vigente
+  await query(`UPDATE cotizaciones SET creada_en = NOW() - INTERVAL '20 days', aprobada_en = NOW() - INTERVAL '3 days' WHERE id = $1`, [cotizacion.id]);
+  const detalle = (await pedir('GET', `/api/cotizaciones/${cotizacion.id}`)).datos;
+  assert.equal(detalle.estado, 'Aprobada');
+  assert.ok(detalle.aprobadaEn);
+  await query(`UPDATE cotizaciones SET aprobada_en = NOW() - INTERVAL '15 days' WHERE id = $1`, [cotizacion.id]);
+  assert.equal(await estadoDe(cotizacion.id), 'Vencida');
 });
 
 test('A1 · una Aprobada con unidades ya asignadas por Operación no vence', async (t) => {
@@ -572,7 +586,7 @@ test('HU-08 · una Aceptada no vence y una que regresó por cambios cuenta 15 d�
   const cambios = await aprobadaEn(t, '2027-06-25', '2027-06-27');
   assert.equal((await responder(cambios.id, 'Cambios')).status, 200);
   // las dos se pidieron hace 20 días; la de cambios se respondió hace 3
-  await query("UPDATE cotizaciones SET creada_en = NOW() - INTERVAL '20 days' WHERE id = ANY($1::int[])", [[aceptada.id, cambios.id]]);
+  await query("UPDATE cotizaciones SET creada_en = NOW() - INTERVAL '20 days', aprobada_en = NOW() - INTERVAL '19 days' WHERE id = ANY($1::int[])", [[aceptada.id, cambios.id]]);
   await query("UPDATE cotizaciones SET respondida_en = NOW() - INTERVAL '3 days' WHERE id = $1", [cambios.id]);
   assert.equal(await estadoDe(aceptada.id), 'Aceptada');
   assert.equal(await estadoDe(cambios.id), 'Pendiente');

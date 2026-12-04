@@ -15,7 +15,7 @@ import EnviarOperativa, { NotasOperativa } from '../../componentes/EnviarOperati
 import { cargarOperacion } from '../../servicios/operacion.js';
 import { etapaRenta } from '../../logica/flujo.js';
 import { dinero } from '@compartido/formato.js';
-import { DIAS_VIGENCIA, fechaVigencia } from '@compartido/vigencia.js';
+import { DIAS_VIGENCIA, fechaVigencia, inicioVigencia as desdeCuando } from '@compartido/vigencia.js';
 
 const corta = (iso) => new Date(`${String(iso).slice(0, 10)}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
 const recibida = (iso) => new Date(iso).toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -59,8 +59,11 @@ export default function DetalleCotizacion() {
   const c = cot.cliente;
   // HU-07: el servidor solo entrega el PDF al personal comercial (pdf.rutas.js).
   const puedeDescargarPdf = ['admin', 'auxiliar'].includes(usuario?.rol);
-  // A1 + HU-08: si el cliente pidió cambios, los 15 días cuentan desde su respuesta.
-  const inicioVigencia = cot.respondidaEn ?? cot.creadaEn;
+  // R1: los 15 días cuentan desde la aprobación; si no se ha aprobado, desde que se pidió
+  // o desde que el cliente pidió cambios (la fecha más reciente).
+  const inicioVigencia = desdeCuando(cot);
+  const motivoVigencia = inicioVigencia === cot.aprobadaEn ? 'desde que se aprobó'
+    : inicioVigencia === cot.respondidaEn ? 'desde que el cliente pidió cambios' : 'desde que se pidió';
 
   // HU-08: después de registrar la respuesta, el detalle se actualiza sin recargar.
   function alResponder(r) {
@@ -122,7 +125,7 @@ export default function DetalleCotizacion() {
       {/* A1: a los 15 días naturales el sistema la pasa a Vencida y libera sus fechas */}
       {cot.estado === 'Vencida' && (
         <p className="f-alerta" role="status" style={{ marginBottom: 16 }}>
-          Esta cotización venció el {fechaVigencia(inicioVigencia)}: pasaron {DIAS_VIGENCIA} días {cot.respondidaEn ? 'desde que el cliente pidió cambios' : 'desde que se pidió'} sin que se confirmara.
+          Esta cotización venció el {fechaVigencia(inicioVigencia)}: pasaron {DIAS_VIGENCIA} días {motivoVigencia} sin que se confirmara.
           Sus fechas quedaron libres. Si el cliente todavía la quiere, captura una nueva.
         </p>
       )}
@@ -209,7 +212,7 @@ export default function DetalleCotizacion() {
           {/* Roles: solo el administrador aprueba; el auxiliar ve un aviso en lugar del botón */}
           {cot.estado === 'Pendiente' && usuario?.rol === 'admin' && (
             <div className="detalle-acciones">
-              <BotonAprobar key={cot.id} cotizacion={cot} onAprobada={(r) => { setCot((actual) => ({ ...actual, estado: r.estado })); setAprobadaAhora(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+              <BotonAprobar key={cot.id} cotizacion={cot} onAprobada={(r) => { setCot((actual) => ({ ...actual, estado: r.estado, aprobadaEn: r.aprobadaEn })); setAprobadaAhora(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
             </div>
           )}
           {cot.estado === 'Pendiente' && usuario?.rol !== 'admin' && (

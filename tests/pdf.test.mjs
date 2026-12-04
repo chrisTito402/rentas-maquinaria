@@ -50,3 +50,8 @@ test('Frame 3d · el PDF de una Aceptada dice cuándo la aceptó en lugar de la 
   assert.doesNotMatch(linea, /Válida hasta/);
   assert.ok((await generarPdfCotizacion(aceptada)).subarray(0, 5).toString() === '%PDF-');
 });
+
+test('R1 · en el PDF de una Aprobada los 15 días cuentan desde que se aprobó', () => {
+  const linea = lineaEstado({ ...ejemplo, aprobadaEn: '2026-11-24T18:00:00.000Z' });
+  assert.match(linea, /Recibida el 20 de noviembre de 2026 · Válida hasta el 09 de diciembre de 2026/);
+});

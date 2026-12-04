@@ -39,7 +39,9 @@ r.patch('/:id/aprobar', soloAdmin, async (req, res) => {
     }
 
     const { rows: [aprobada] } = await db.query(
-      "UPDATE cotizaciones SET estado = 'Aprobada' WHERE id = $1 RETURNING id, folio, estado",
+      // R1: desde aquí cuentan los 15 días de vigencia
+      `UPDATE cotizaciones SET estado = 'Aprobada', aprobada_en = NOW() WHERE id = $1
+        RETURNING id, folio, estado, aprobada_en AS "aprobadaEn"`,
       [id],
     );
     await db.query('COMMIT');

@@ -68,6 +68,7 @@ ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS motivo_rechazo       TEXT;    
 ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS respondida_en        TIMESTAMPTZ;   -- HU-08
 ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS enviada_operativa_en TIMESTAMPTZ;   -- HU-12
 ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS notas_entrega        VARCHAR(500);  -- HU-12
+ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS aprobada_en          TIMESTAMPTZ;   -- R1
 ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS actualizada_en       TIMESTAMPTZ;   -- HU-09
 
 -- A4 (re-presentación del Sprint 1): código postal y colonia del cliente.
