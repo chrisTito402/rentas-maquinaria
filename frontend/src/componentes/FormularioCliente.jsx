@@ -4,13 +4,9 @@
 // Diseño: «Tus datos de contacto» del frame «3 · Solicitud de cotización» del Figma.
 import { useRef, useState } from 'react';
 import { api } from '../api.js';
-import { MUNICIPIOS } from '@compartido/constantes.js';
-import { calcularEnvio } from '@compartido/costos.js';
+import { MUNICIPIOS_CON_ENTREGA as ENTREGAMOS_EN } from '@compartido/costos.js';
 import TelefonoContacto from './TelefonoContacto.jsx';
 import './formularioCliente.css';
-
-// Retro del Sprint 2: la entrega se limita a los municipios donde sí llevamos equipo (sin los de fuera de zona).
-const ENTREGAMOS_EN = MUNICIPIOS.filter((m) => !calcularEnvio(m, 1).fueraDeZona);
 
 function Campo({ id, etiqueta, error, ayuda, children }) {
   return (

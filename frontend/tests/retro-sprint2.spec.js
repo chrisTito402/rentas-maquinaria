@@ -25,6 +25,19 @@ test('Retro Sprint 2 · solo se eligen municipios con entrega y un C.P. lejano o
   await page.screenshot({ path: 'test-results/retro-cp-lejano.png', fullPage: true });
 });
 
+test('Retro Sprint 2 · el diálogo «¿A dónde llevamos el equipo?» no ofrece municipios sin entrega', async ({ page }) => {
+  await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: { error: 'Ruta no encontrada' } }));
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/mi-cotizacion');
+  await page.getByRole('button', { name: /municipio de entrega/i }).click();
+  const dialogo = page.getByRole('dialog', { name: '¿A dónde llevamos el equipo?' });
+  await expect(dialogo.getByRole('radio', { name: /Cajeme/ })).toHaveCount(1);
+  await expect(dialogo.getByRole('radio', { name: /Hermosillo/ })).toHaveCount(0);
+  await expect(dialogo.getByText('¿No ves tu municipio?')).toBeVisible();
+  await expect(dialogo.getByRole('link', { name: '644 123 4567' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/retro-dialogo-municipio.png', fullPage: true });
+});
+
 test('Retro Sprint 2 · la lista de cotizaciones se puede ordenar', async ({ page }) => {
   const pedidas = [];
   await page.route('**/api/auth/sesion', (route) => route.fulfill({ json: { usuario: { id: 1, nombre: 'Personal', rol: 'admin' } } }));
