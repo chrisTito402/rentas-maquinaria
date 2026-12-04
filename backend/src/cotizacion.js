@@ -7,6 +7,7 @@ import { calcularCostos, contarDias } from '../../compartido/costos.js';
 import { validarCliente } from '../../compartido/validarCliente.js';
 import { MAX_CANTIDAD, MAX_NOTAS, ORIGENES } from '../../compartido/constantes.js';
 import { buscarChoque, mensajeChoque } from '../../compartido/ocupadas.js';
+import { esPasada } from '../../compartido/fechas.js';
 import { rangosOcupados } from './rutas/ocupadas.rutas.js';
 import { buscarCodigoPostal, hayCatalogo } from './codigosPostales.js';
 
@@ -54,6 +55,9 @@ export async function crearCotizacion(cuerpo, origen) {
     }
     if (contarDias(linea.fechaInicio, linea.fechaFin) === 0 || linea.fechaInicio.startsWith('0000')) {
       throw errorHttp(400, `Revisa las fechas de la línea ${indice + 1}.`);
+    }
+    if (esPasada(linea.fechaInicio)) {
+      throw errorHttp(400, `La fecha de inicio de la línea ${indice + 1} ya pasó.`);
     }
   }
 
