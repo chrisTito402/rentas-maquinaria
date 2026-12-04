@@ -1,4 +1,5 @@
 // Dueño: Héctor · HU-07 Generar y enviar cotización en PDF (KAN-16)
+// leerParaPdf y enviarPdf también los usa el contrato (HU-11, contrato.rutas.js).
 import { Router } from 'express';
 import { query } from '../db.js';
 import { errorHttp } from '../errores.js';
@@ -6,8 +7,9 @@ import { generarPdfCotizacion } from '../pdf-cotizacion.js';
 
 const r = Router();
 
-// Ya está detrás de protegerSesion() en app.js; nunca devuelve un PDF de una Pendiente.
-r.get('/:id/pdf', async (req, res) => {
+// Revisa el rol, el id y el estado, y trae la cotización con sus líneas.
+// estados: en qué estados se permite el documento; si no, 409 con el mensaje.
+export async function leerParaPdf(req, estados, mensaje) {
   if (!['admin', 'auxiliar'].includes(req.usuario?.rol)) {
     throw errorHttp(403, 'Solo el personal comercial puede descargar cotizaciones.');
   }
@@ -25,10 +27,7 @@ r.get('/:id/pdf', async (req, res) => {
     [id],
   );
   if (!cotizacion) throw errorHttp(404, 'Cotización no encontrada');
-  // Frame 3d: la Aceptada también se puede descargar.
-  if (!['Aprobada', 'Aceptada'].includes(cotizacion.estado)) {
-    throw errorHttp(409, 'Solo se genera el PDF de cotizaciones Aprobadas o Aceptadas.');
-  }
+  if (!estados.includes(cotizacion.estado)) throw errorHttp(409, mensaje);
   const { rows: lineas } = await query(
     `SELECT e.nombre AS equipo, ce.cantidad, ce.fecha_inicio AS "fechaInicio",
             ce.fecha_fin AS "fechaFin", ce.dias, ce.tarifa_dia AS "tarifaDia", ce.importe
@@ -38,8 +37,11 @@ r.get('/:id/pdf', async (req, res) => {
       ORDER BY ce.id`,
     [id],
   );
-  const pdf = await generarPdfCotizacion({ ...cotizacion, lineas });
-  const archivo = `${String(cotizacion.folio).replace(/[^A-Za-z0-9-]/g, '')}.pdf`;
+  return { ...cotizacion, lineas };
+}
+
+export function enviarPdf(res, folio, pdf) {
+  const archivo = `${String(folio).replace(/[^A-Za-z0-9-]/g, '')}.pdf`;
   res.set({
     'Content-Type': 'application/pdf',
     'Content-Disposition': `attachment; filename="${archivo}"`,
@@ -48,6 +50,14 @@ r.get('/:id/pdf', async (req, res) => {
     'X-Content-Type-Options': 'nosniff',
   });
   res.send(pdf);
+}
+
+// Ya está detrás de protegerSesion() en app.js; nunca devuelve un PDF de una Pendiente.
+// Frame 3d: la Aceptada también se puede descargar.
+r.get('/:id/pdf', async (req, res) => {
+  const cotizacion = await leerParaPdf(req, ['Aprobada', 'Aceptada'],
+    'Solo se genera el PDF de cotizaciones Aprobadas o Aceptadas.');
+  enviarPdf(res, cotizacion.folio, await generarPdfCotizacion(cotizacion));
 });
 
 export default r;

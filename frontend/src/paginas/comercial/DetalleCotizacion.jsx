@@ -12,6 +12,7 @@ import { EstadoCotizacion } from './Cotizaciones.jsx';
 import AccionesCotizacionPdf from '../../componentes/AccionesCotizacionPdf.jsx';
 import RespuestaCliente from '../../componentes/RespuestaCliente.jsx';
 import EnviarOperativa, { NotasOperativa } from '../../componentes/EnviarOperativa.jsx';
+import GenerarContrato from '../../componentes/GenerarContrato.jsx';
 import { cargarOperacion } from '../../servicios/operacion.js';
 import { etapaRenta } from '../../logica/flujo.js';
 import { dinero } from '@compartido/formato.js';
@@ -222,6 +223,8 @@ export default function DetalleCotizacion() {
           {puedeDescargarPdf && <EnviarOperativa key={`operativa-${cot.id}`} cotizacion={cot} onEnviada={alEnviar} />}
           {/* Frame 3d: la Aceptada también descarga su PDF, debajo de «Enviar a operativa» */}
           {cot.estado === 'Aceptada' && puedeDescargarPdf && <AccionesCotizacionPdf cotizacion={cot} />}
+          {/* HU-11: contrato de la renta aceptada */}
+          {puedeDescargarPdf && <GenerarContrato cotizacion={cot} />}
         </div>
       </div>
     </>

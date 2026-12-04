@@ -678,3 +678,28 @@ test('Retro Sprint 2 · la lista se ordena por total, antigüedad o cliente; un 
   assert.equal((await pedir('GET', '/api/cotizaciones?orden=id;DROP')).status, 400);
   assert.equal((await pedir('GET', '/api/cotizaciones?orden=toString')).status, 400);
 });
+
+// HU-11 · Generar contrato de renta
+test('HU-11 · sin sesión no se puede descargar ningún contrato', async () => {
+  assert.equal((await fetch(origen + '/api/cotizaciones/1/contrato')).status, 401);
+});
+
+test('HU-11 · solo una Aceptada genera su contrato en PDF', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await aprobadaEn(t, '2027-08-02', '2027-08-04');
+  const ruta = `/api/cotizaciones/${cotizacion.id}/contrato`;
+  const descargar = (url) => fetch(origen + url, { headers: { Cookie: cookie } });
+
+  assert.equal((await descargar('/api/cotizaciones/no/contrato')).status, 400);
+  assert.equal((await descargar('/api/cotizaciones/999999/contrato')).status, 404);
+  const comoAprobada = await descargar(ruta);
+  assert.equal(comoAprobada.status, 409);
+  assert.match((await comoAprobada.json()).error, /aceptó/);
+
+  assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
+  const respuesta = await descargar(ruta);
+  assert.equal(respuesta.status, 200);
+  assert.match(respuesta.headers.get('content-type'), /application\/pdf/);
+  assert.match(respuesta.headers.get('content-disposition'), new RegExp(`${cotizacion.folio.replace('COT-', 'CTR-')}\\.pdf`));
+  assert.ok(Buffer.from(await respuesta.arrayBuffer()).subarray(0, 5).toString() === '%PDF-');
+});
