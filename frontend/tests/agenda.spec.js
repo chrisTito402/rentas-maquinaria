@@ -21,7 +21,10 @@ test('el auxiliar consulta la agenda desde la ficha de cada unidad', async ({ pa
 
 test('el cliente escoge fechas sin consultar ocupación', async ({ page }) => {
   const consultas = [];
-  page.on('request', req => { if (req.url().includes('/ocupadas')) consultas.push(req.url()); });
+  page.on('request', req => {
+    const ruta = new URL(req.url()).pathname;
+    if (ruta.startsWith('/api/') && ruta.endsWith('/ocupadas')) consultas.push(req.url());
+  });
   await page.route('**/api/equipos/1', route => route.fulfill({ json: { id: 1, nombre: 'Montacargas', tipo: 'Carga', tarifaDia: 100, modelo: 'M1', caracteristicas: '' } }));
   await page.goto('/equipos/1');
   await expect(page.getByRole('heading', { name: 'Montacargas' })).toBeVisible();

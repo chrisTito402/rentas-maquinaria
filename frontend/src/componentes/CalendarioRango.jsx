@@ -6,12 +6,13 @@
 // si aun así el rango brinca un día ocupado, no se acepta y se avisa con onChoque.
 import { useState } from 'react';
 import { chocan, estaOcupado, limiteFin, mensajeChoque } from '@compartido/ocupadas.js';
+import { esPasada, hoyMx } from '@compartido/fechas.js';
 
 const DIAS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const iso = (anio, mes, dia) => `${anio}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
 
 function mesInicial(inicio) {
-  const base = inicio ? new Date(`${inicio}T12:00:00`) : new Date();
+  const base = new Date(`${inicio || hoyMx()}T12:00:00`);
   return { anio: base.getFullYear(), mes: base.getMonth() };
 }
 
@@ -29,7 +30,7 @@ export default function CalendarioRango({ inicio, fin, onCambio, ocupados = [], 
   }
 
   function elegir(dia) {
-    if (estaOcupado(dia, ocupados)) return;
+    if (esPasada(dia) || estaOcupado(dia, ocupados)) return;
     if (!inicio || fin || dia < inicio) return onCambio(dia, '');
     const choque = ocupados.find((o) => chocan({ inicio, fin: dia }, o));
     if (choque) {
@@ -47,14 +48,15 @@ export default function CalendarioRango({ inicio, fin, onCambio, ocupados = [], 
     const extremo = dia === inicio || dia === fin;
     const enRango = inicio && fin && dia > inicio && dia < fin;
     const ocupado = estaOcupado(dia, ocupados);
+    const pasado = esPasada(dia);
     const fuera = Boolean(tope) && dia > tope.hasta;   // después del bloque ocupado: no puede ser el fin
     const nombre = new Date(anio, mes, d).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
     celdas.push(
       <button
-        type="button" key={dia} onClick={() => elegir(dia)} disabled={ocupado || fuera}
-        className={`calendario__dia${enRango ? ' calendario__dia--rango' : ''}${extremo ? ' calendario__dia--extremo' : ''}${ocupado ? ' calendario__dia--ocupado' : ''}${fuera ? ' calendario__dia--fuera' : ''}`}
+        type="button" key={dia} onClick={() => elegir(dia)} disabled={pasado || ocupado || fuera}
+        className={`calendario__dia${enRango ? ' calendario__dia--rango' : ''}${extremo ? ' calendario__dia--extremo' : ''}${pasado ? ' calendario__dia--pasado' : ''}${ocupado ? ' calendario__dia--ocupado' : ''}${fuera ? ' calendario__dia--fuera' : ''}`}
         aria-pressed={extremo || Boolean(enRango)}
-        aria-label={ocupado ? `${nombre}, ocupado` : nombre}
+        aria-label={pasado ? `${nombre}, fecha pasada` : ocupado ? `${nombre}, ocupado` : nombre}
       >
         {d}
       </button>,
