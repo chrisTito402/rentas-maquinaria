@@ -7,8 +7,9 @@ export const DIAS_VIGENCIA = 15;
 
 // Desde cuándo cuentan los 15 días: { creadaEn, respondidaEn, aprobadaEn } -> la más reciente.
 export function inicioVigencia({ creadaEn, respondidaEn, aprobadaEn }) {
-  return [creadaEn, respondidaEn, aprobadaEn].filter(Boolean)
-    .reduce((ultima, f) => (new Date(f) > new Date(ultima) ? f : ultima));
+  // Parte de la solicitud (siempre existe) y se queda con la fecha más reciente.
+  return [respondidaEn, aprobadaEn].filter(Boolean)
+    .reduce((ultima, f) => (new Date(f) > new Date(ultima) ? f : ultima), creadaEn);
 }
 
 // Fecha en que vence la cotización.
