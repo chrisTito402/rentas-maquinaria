@@ -12,6 +12,7 @@ import Maquina from '../componentes/Maquina.jsx';
 import { imagenEquipo, partesCaracteristicas } from '../logica/imagenEquipo.js';
 import { MAX_CANTIDAD } from '@compartido/constantes.js';
 import { calcularEnvio, contarDias } from '@compartido/costos.js';
+import { esPasada } from '@compartido/fechas.js';
 import { dinero, fecha } from '@compartido/formato.js';
 
 const rangoCorto = (inicio, fin) => {
@@ -49,7 +50,7 @@ export default function DetalleEquipo() {
   if (!equipo) return <p className="f-cargando" role="status">Cargando equipo…</p>;
 
   const dias = contarDias(fechaInicio, fechaFin);
-  const fechasValidas = dias > 0;
+  const fechasValidas = dias > 0 && !esPasada(fechaInicio);
   const cambiarCantidad = (n) => { setCantidad(Math.min(MAX_CANTIDAD, Math.max(1, n))); setMensaje(''); };
 
   function agregarEquipo() {
