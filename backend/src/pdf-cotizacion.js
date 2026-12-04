@@ -1,10 +1,28 @@
+// Dueño: Héctor · HU-07 Generar y enviar cotización en PDF (KAN-16)
+// Las piezas exportadas (membrete, cliente, tabla, totales, pie) también las usa el contrato (HU-11, contrato.js).
 import { readFile } from 'node:fs/promises';
 import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
 import { dinero, fecha } from '../../compartido/formato.js';
-import { venceEl } from '../../compartido/vigencia.js';
+import { venceEl, inicioVigencia } from '../../compartido/vigencia.js';
 
-const COLOR = {
+export const diaLargo = (valor) => new Date(valor).toLocaleDateString('es-MX', {
+  day: '2-digit', month: 'long', year: 'numeric', timeZone: 'America/Hermosillo',
+});
+
+// Línea bajo el título del PDF.
+// R1: los 15 días cuentan desde la aprobación (compartido/vigencia.js).
+// Una Aceptada ya no vence, así que en lugar de la vigencia dice cuándo la aceptó.
+export function lineaEstado(cotizacion) {
+  const { estado, creadaEn, respondidaEn, origen } = cotizacion;
+  const recibida = `Recibida el ${diaLargo(creadaEn)}`;
+  const plazo = estado === 'Aceptada'
+    ? `Aceptada por el cliente el ${diaLargo(respondidaEn ?? creadaEn)}`
+    : `Válida hasta el ${diaLargo(venceEl(inicioVigencia(cotizacion)))}`;
+  return `${estado} · ${recibida} · ${plazo} · Origen: ${origen}`;
+}
+
+export const COLOR = {
   tinta: '#0f172a',
   secundario: '#475569',
   tenue: '#64748b',
@@ -13,7 +31,7 @@ const COLOR = {
   naranja: '#f97316',
   naranjaSuave: '#fff7ed',
 };
-const MARGEN = 42;
+export const MARGEN = 42;
 const LIMITE = 772;
 let logo;
 
@@ -23,7 +41,7 @@ const icono = () => {
   return logo;
 };
 
-const texto = (valor) => String(valor ?? '');
+export const texto = (valor) => String(valor ?? '');
 
 function medirCampo(doc, valor, ancho) {
   doc.font('Helvetica').fontSize(10);
@@ -50,21 +68,21 @@ function encabezadoTabla(doc, y) {
   return y + 31;
 }
 
-function nuevaPagina(doc, folio) {
+// titulo: «Cotización COT-0048» o «Contrato CTR-0048»; se repite arriba de cada página nueva.
+function nuevaPagina(doc, titulo) {
   doc.addPage();
   doc.font('Helvetica-Bold').fontSize(12).fillColor(COLOR.tinta)
-    .text(`Cotización ${folio} · continuación`, MARGEN, 45, { width: 511 });
+    .text(`${titulo} · continuación`, MARGEN, 45, { width: 511 });
   doc.moveTo(MARGEN, 70).lineTo(553, 70).strokeColor(COLOR.borde).stroke();
   return 88;
 }
 
-function asegurarEspacio(doc, y, alto, folio) {
-  return y + alto > LIMITE ? nuevaPagina(doc, folio) : y;
+export function asegurarEspacio(doc, y, alto, titulo) {
+  return y + alto > LIMITE ? nuevaPagina(doc, titulo) : y;
 }
 
-function dibujar(doc, cotizacion, logoPng) {
-  const cliente = cotizacion.cliente;
-  const folio = texto(cotizacion.folio);
+// Logo, nombre de la empresa y, a la derecha, qué documento es y su folio.
+export function membrete(doc, logoPng, documento, folio) {
   doc.roundedRect(MARGEN, 38, 44, 44, 9).fill(COLOR.naranja);
   doc.image(logoPng, MARGEN + 7, 48, { width: 30, height: 23 });
   doc.font('Helvetica-Bold').fontSize(16).fillColor(COLOR.tinta)
@@ -72,23 +90,14 @@ function dibujar(doc, cotizacion, logoPng) {
   doc.font('Helvetica').fontSize(9).fillColor(COLOR.secundario)
     .text('CD. OBREGÓN · SONORA', 98, 64, { width: 280 });
   doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR.naranja)
-    .text('COTIZACIÓN FORMAL', 385, 42, { width: 168, align: 'right' });
+    .text(documento, 385, 42, { width: 168, align: 'right' });
   doc.font('Helvetica-Bold').fontSize(16).fillColor(COLOR.tinta)
     .text(folio, 395, 59, { width: 158, align: 'right' });
   doc.moveTo(MARGEN, 102).lineTo(553, 102).strokeColor(COLOR.borde).stroke();
+}
 
-  doc.font('Helvetica-Bold').fontSize(20).fillColor(COLOR.tinta)
-    .text(`Cotización ${folio}`, MARGEN, 119, { width: 511 });
-  const recibida = new Date(cotizacion.creadaEn).toLocaleDateString('es-MX', {
-    day: '2-digit', month: 'long', year: 'numeric', timeZone: 'America/Hermosillo',
-  });
-  // A1: vigencia de 15 días naturales desde que se pidió
-  const vigente = venceEl(cotizacion.creadaEn).toLocaleDateString('es-MX', {
-    day: '2-digit', month: 'long', year: 'numeric', timeZone: 'America/Hermosillo',
-  });
-  doc.font('Helvetica').fontSize(10).fillColor(COLOR.secundario)
-    .text(`Aprobada · Recibida el ${recibida} · Válida hasta el ${vigente} · Origen: ${cotizacion.origen}`, MARGEN, 150, { width: 511 });
-
+// Caja «Datos del cliente». Regresa la y donde termina.
+export function bloqueCliente(doc, cliente, cajaY, rotulo = 'DATOS DEL CLIENTE') {
   const ancho = 228;
   const nombre = cliente.nombre;
   const empresa = cliente.empresa || 'Particular';
@@ -105,10 +114,9 @@ function dibujar(doc, cotizacion, logoPng) {
   const alturaSegunda = Math.max(medirCampo(doc, telefono, ancho), medirCampo(doc, correo, ancho));
   const alturaDestino = medirCampo(doc, destino, 475);
   const altoBloque = 44 + alturaPrimera + alturaSegunda + alturaDestino;
-  const cajaY = 173;
   doc.roundedRect(MARGEN, cajaY, 511, altoBloque, 9).fill(COLOR.fondo);
   doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR.secundario)
-    .text('DATOS DEL CLIENTE', MARGEN + 14, cajaY + 13, { width: 480 });
+    .text(rotulo, MARGEN + 14, cajaY + 13, { width: 480 });
   let campoY = cajaY + 34;
   campo(doc, 'Contacto', nombre, MARGEN + 14, campoY, ancho);
   campo(doc, 'Empresa', empresa, MARGEN + 268, campoY, ancho);
@@ -117,17 +125,19 @@ function dibujar(doc, cotizacion, logoPng) {
   campo(doc, 'Correo', correo, MARGEN + 268, campoY, ancho);
   campoY += alturaSegunda;
   campo(doc, 'Municipio y dirección de entrega', destino, MARGEN + 14, campoY, 475);
+  return cajaY + altoBloque;
+}
 
-  let y = cajaY + altoBloque + 24;
+// Tabla de equipos con fechas, cantidad, días, tarifa e importe. Regresa la y donde termina.
+export function tablaEquipos(doc, y, lineas, titulo, rotulo = 'EQUIPOS COTIZADOS') {
   doc.font('Helvetica-Bold').fontSize(11).fillColor(COLOR.tinta)
-    .text('EQUIPOS COTIZADOS', MARGEN, y, { width: 511 });
+    .text(rotulo, MARGEN, y, { width: 511 });
   y = encabezadoTabla(doc, y + 22);
-
-  for (const linea of cotizacion.lineas) {
+  for (const linea of lineas) {
     doc.font('Helvetica-Bold').fontSize(9);
     const altoNombre = doc.heightOfString(texto(linea.equipo), { width: 158, lineGap: 2 });
     const altoFila = Math.max(52, altoNombre + 20);
-    if (y + altoFila > LIMITE) y = encabezadoTabla(doc, nuevaPagina(doc, folio));
+    if (y + altoFila > LIMITE) y = encabezadoTabla(doc, nuevaPagina(doc, titulo));
     doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR.tinta)
       .text(texto(linea.equipo), 52, y + 10, { width: 158, lineGap: 2 });
     doc.font('Helvetica').fontSize(9).fillColor(COLOR.secundario)
@@ -143,20 +153,12 @@ function dibujar(doc, cotizacion, logoPng) {
     doc.moveTo(MARGEN, y + altoFila).lineTo(553, y + altoFila).strokeColor(COLOR.borde).stroke();
     y += altoFila;
   }
+  return y;
+}
 
-  if (cotizacion.notas) {
-    doc.font('Helvetica').fontSize(10);
-    const altoNotas = doc.heightOfString(texto(cotizacion.notas), { width: 479, lineGap: 3 }) + 46;
-    y = asegurarEspacio(doc, y + 18, altoNotas, folio);
-    doc.roundedRect(MARGEN, y, 511, altoNotas, 8).fill(COLOR.fondo);
-    doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR.secundario)
-      .text('NOTAS DE ENTREGA', MARGEN + 16, y + 12, { width: 479 });
-    doc.font('Helvetica').fontSize(10).fillColor(COLOR.tinta)
-      .text(texto(cotizacion.notas), MARGEN + 16, y + 29, { width: 479, lineGap: 3 });
-    y += altoNotas;
-  }
-
-  y = asegurarEspacio(doc, y + 22, 128, folio);
+// Subtotal, envío, IVA y total con IVA. Regresa la y donde termina.
+export function totales(doc, y, cotizacion, titulo) {
+  y = asegurarEspacio(doc, y + 22, 128, titulo);
   const xTotales = 328;
   const desglose = [
     ['Subtotal de renta', cotizacion.subtotal],
@@ -174,7 +176,10 @@ function dibujar(doc, cotizacion, logoPng) {
     .text('TOTAL', xTotales, y + 15, { width: 70 });
   doc.fillColor(COLOR.naranja)
     .text(dinero(cotizacion.total), xTotales + 81, y + 15, { width: 137, align: 'right' });
+  return y + 44;
+}
 
+function pieDePagina(doc) {
   const rango = doc.bufferedPageRange();
   for (let indice = 0; indice < rango.count; indice += 1) {
     doc.switchToPage(rango.start + indice);
@@ -185,22 +190,56 @@ function dibujar(doc, cotizacion, logoPng) {
   }
 }
 
-export async function generarPdfCotizacion(cotizacion) {
+function dibujar(doc, cotizacion, logoPng) {
+  const folio = texto(cotizacion.folio);
+  const titulo = `Cotización ${folio}`;
+  membrete(doc, logoPng, 'COTIZACIÓN FORMAL', folio);
+  doc.font('Helvetica-Bold').fontSize(20).fillColor(COLOR.tinta)
+    .text(titulo, MARGEN, 119, { width: 511 });
+  doc.font('Helvetica').fontSize(10).fillColor(COLOR.secundario)
+    .text(lineaEstado(cotizacion), MARGEN, 150, { width: 511 });
+
+  // si la línea de estado ocupa dos renglones, la caja del cliente baja para no quedar pegada
+  let y = bloqueCliente(doc, cotizacion.cliente, Math.max(173, doc.y + 14));
+  y = tablaEquipos(doc, y + 24, cotizacion.lineas, titulo);
+
+  if (cotizacion.notas) {
+    doc.font('Helvetica').fontSize(10);
+    const altoNotas = doc.heightOfString(texto(cotizacion.notas), { width: 479, lineGap: 3 }) + 46;
+    y = asegurarEspacio(doc, y + 18, altoNotas, titulo);
+    doc.roundedRect(MARGEN, y, 511, altoNotas, 8).fill(COLOR.fondo);
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR.secundario)
+      .text('NOTAS DE ENTREGA', MARGEN + 16, y + 12, { width: 479 });
+    doc.font('Helvetica').fontSize(10).fillColor(COLOR.tinta)
+      .text(texto(cotizacion.notas), MARGEN + 16, y + 29, { width: 479, lineGap: 3 });
+    y += altoNotas;
+  }
+
+  totales(doc, y, cotizacion, titulo);
+}
+
+// Arma un PDF A4 con el pie de página y lo regresa como Buffer. dibujarContenido(doc, logoPng)
+export async function generarPdf(info, dibujarContenido) {
   const logoPng = await icono();
   return new Promise((resolver, rechazar) => {
-    const doc = new PDFDocument({ size: 'A4', margin: MARGEN, bufferPages: true, info: {
-      Title: `Cotización ${cotizacion.folio}`, Author: 'Renta de Maquinaria',
-      Subject: 'Cotización formal de renta de equipos',
-    } });
+    const doc = new PDFDocument({ size: 'A4', margin: MARGEN, bufferPages: true, info: { Author: 'Renta de Maquinaria', ...info } });
     const partes = [];
     doc.on('data', (parte) => partes.push(parte));
     doc.on('end', () => resolver(Buffer.concat(partes)));
     doc.on('error', rechazar);
     try {
-      dibujar(doc, cotizacion, logoPng);
+      dibujarContenido(doc, logoPng);
+      pieDePagina(doc);
       doc.end();
     } catch (error) {
       rechazar(error);
     }
   });
+}
+
+export function generarPdfCotizacion(cotizacion) {
+  return generarPdf(
+    { Title: `Cotización ${cotizacion.folio}`, Subject: 'Cotización formal de renta de equipos' },
+    (doc, logoPng) => dibujar(doc, cotizacion, logoPng),
+  );
 }

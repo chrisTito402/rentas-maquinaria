@@ -4,9 +4,10 @@
 export const IVA = 0.16;                 // 16 % sobre la renta y el envío
 export const MAX_CANTIDAD = 20;          // unidades por equipo
 export const MAX_NOTAS = 500;            // caracteres en las notas
+// R2 (Review del Sprint 2): solo los 11 municipios del sur de Sonora que se atienden.
 export const MUNICIPIOS = [
-  'Cajeme', 'Navojoa', 'Guaymas', 'Empalme', 'Bácum',
-  'San Ignacio Río Muerto', 'Etchojoa', 'Huatabampo', 'Hermosillo',
+  'Cajeme', 'Navojoa', 'Guaymas', 'Empalme', 'Bácum', 'San Ignacio Río Muerto',
+  'Etchojoa', 'Huatabampo', 'Álamos', 'Benito Juárez', 'Quiriego',
 ];
 
 // "Rechazada" la decide el personal comercial; "No aceptada" la decide el cliente.
@@ -23,8 +24,10 @@ export const ZONAS_ENVIO = [
   { zona: 2, hastaKm: 80, tarifa: 1200 },
   { zona: 3, hastaKm: 150, tarifa: 2000 },
 ];
-// Km aproximados al patio. Navojoa (zona 2) y Hermosillo (fuera de zona) los fijó
-// la retrospectiva del Sprint 1; los demás los confirma el PO.
+// R3 (Review del Sprint 2): teléfono para hablar con un administrador si la entrega es lejana o no está disponible.
+export const TELEFONO_CONTACTO = '6442116428';
+// Km aproximados al patio. Navojoa (zona 2) lo fijó la retrospectiva del Sprint 1; los demás los confirma el PO.
+// R2: Álamos va en zona 3; Benito Juárez y Quiriego en zona 2.
 export const KM_MUNICIPIO = {
   'Cajeme': 0,
   'Bácum': 20,
@@ -34,5 +37,7 @@ export const KM_MUNICIPIO = {
   'Huatabampo': 100,
   'Empalme': 125,
   'Guaymas': 130,
-  'Hermosillo': 250,
+  'Benito Juárez': 45,
+  'Quiriego': 75,
+  'Álamos': 120,
 };

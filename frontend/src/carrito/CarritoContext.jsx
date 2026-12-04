@@ -1,6 +1,7 @@
 // BASE · No se toca. "Mi cotización" del cliente, guardada en el navegador.
 // Cada línea: { equipoId, nombre, foto, tarifaDia, cantidad, fechaInicio, fechaFin }
-//   const { lineas, agregar, quitar, vaciar, municipio, setMunicipio } = useCarrito();
+//   const { lineas, agregar, cambiar, quitar, vaciar, municipio, setMunicipio } = useCarrito();
+// HU-14b (Chris): cambiar(indice, { cantidad?, fechaInicio?, fechaFin? }) corrige una línea sin empezar de nuevo.
 // HU-13b (Chris): el municipio de entrega se elige una vez en el catálogo y se recuerda.
 import { createContext, useContext, useEffect, useState } from 'react';
 import { agregarLinea } from '../logica/agregarLinea.js';   // Héctor · HU-04
@@ -30,6 +31,7 @@ export function CarritoProvider({ children }) {
   const valor = {
     lineas,
     agregar: (linea) => setLineas((actuales) => agregarLinea(actuales, linea)),
+    cambiar: (indice, cambios) => setLineas((actuales) => actuales.map((linea, i) => (i === indice ? { ...linea, ...cambios } : linea))),
     quitar: (indice) => setLineas((actuales) => actuales.filter((_, i) => i !== indice)),
     vaciar: () => setLineas([]),
     municipio,

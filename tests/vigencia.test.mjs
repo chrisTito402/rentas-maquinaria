@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DIAS_VIGENCIA, venceEl, fechaVigencia } from '../compartido/vigencia.js';
+import { DIAS_VIGENCIA, venceEl, fechaVigencia, inicioVigencia } from '../compartido/vigencia.js';
+
+test('R1 · los 15 días cuentan desde la aprobación; sin aprobar, desde la solicitud o la respuesta del cliente', () => {
+  const creadaEn = '2026-11-20T10:00:00.000Z';
+  assert.equal(inicioVigencia({ creadaEn }), creadaEn);
+  assert.equal(inicioVigencia({ creadaEn, aprobadaEn: '2026-11-22T10:00:00.000Z' }), '2026-11-22T10:00:00.000Z');
+  // pidió cambios después de aprobada: cuenta desde su respuesta hasta que se vuelva a aprobar
+  assert.equal(inicioVigencia({ creadaEn, aprobadaEn: '2026-11-22T10:00:00.000Z', respondidaEn: '2026-11-25T10:00:00.000Z' }), '2026-11-25T10:00:00.000Z');
+});
 
 // A1 · Vigencia de la cotización: 15 días naturales desde que el cliente la pide
 test('A1 · la cotización vale 15 días naturales', () => {

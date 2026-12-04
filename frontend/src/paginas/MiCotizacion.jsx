@@ -1,15 +1,17 @@
-// Dueño: Chris · HU-14a Enviar solicitud de cotización (KAN-11) y HU-13b Costo de envío por zona (KAN-53)
+// Dueño: Chris · HU-14a Enviar solicitud de cotización (KAN-11), HU-13b Costo de envío por zona (KAN-53)
+// y HU-14b Editar «Mi cotización» (KAN-55).
 // Diseño: frames «3 · Solicitud de cotización», «4 · Solicitud enviada (cliente)» y «E1 · Cotización vacía» del Figma.
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCarrito } from '../carrito/CarritoContext.jsx';
 import { api } from '../api.js';
 import FormularioCliente from '../componentes/FormularioCliente.jsx';
+import CalendarioRango from '../componentes/CalendarioRango.jsx';
 import DesgloseCostos from '../componentes/DesgloseCostos.jsx';
 import IconoCheck from '../componentes/IconoCheck.jsx';
 import { imagenEquipo, tieneIlustracion } from '../logica/imagenEquipo.js';
 import { validarCliente } from '@compartido/validarCliente.js';
-import { MAX_NOTAS } from '@compartido/constantes.js';
+import { MAX_CANTIDAD, MAX_NOTAS } from '@compartido/constantes.js';
 import { calcularCostos } from '@compartido/costos.js';
 import { dinero } from '@compartido/formato.js';
 import { DIAS_VIGENCIA, fechaVigencia } from '@compartido/vigencia.js';
@@ -19,7 +21,7 @@ const ETIQUETAS = { nombre: 'Nombre', telefono: 'Teléfono', correo: 'Correo', e
 const corta = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
 
 export default function MiCotizacion() {
-  const { lineas, quitar, vaciar, municipio, setMunicipio } = useCarrito();
+  const { lineas, cambiar, quitar, vaciar, municipio, setMunicipio } = useCarrito();
   // HU-13b: el municipio llega del catálogo (encabezado o diálogo) y si se cambia aquí se recalcula el envío.
   const [cliente, setCliente] = useState(() => ({ ...CLIENTE_INICIAL, municipio }));
   useEffect(() => { setCliente((actual) => ({ ...actual, municipio })); }, [municipio]);
@@ -29,6 +31,28 @@ export default function MiCotizacion() {
   const [enviando, setEnviando] = useState(false);
   const [recibida, setRecibida] = useState(null);
   const solicitudEnCurso = useRef(false);
+  // HU-14b: línea cuyas fechas se están cambiando y el rango que se va eligiendo (se guarda al tener inicio y fin).
+  const [editandoFechas, setEditandoFechas] = useState(null);
+  const [borrador, setBorrador] = useState({ inicio: '', fin: '' });
+
+  function abrirFechas(indice) {
+    if (editandoFechas === indice) return setEditandoFechas(null);
+    setBorrador({ inicio: lineas[indice].fechaInicio, fin: lineas[indice].fechaFin });
+    setEditandoFechas(indice);
+  }
+
+  function elegirFechas(indice, inicio, fin) {
+    setBorrador({ inicio, fin });
+    if (inicio && fin) {
+      cambiar(indice, { fechaInicio: inicio, fechaFin: fin });
+      setEditandoFechas(null);
+    }
+  }
+
+  function quitarLinea(indice) {
+    setEditandoFechas(null);
+    quitar(indice);
+  }
 
   async function enviar(evento) {
     evento.preventDefault();
@@ -78,10 +102,10 @@ export default function MiCotizacion() {
           <li>Tú decides si la aceptas. Hasta entonces no hay cobro ni compromiso.</li>
         </ol>
       </div>
-      {/* Ajuste A1: vigencia de 15 días naturales */}
+      {/* A1 + R1: la solicitud espera 15 días; ya aprobada, los precios se respetan 15 días desde la aprobación */}
       <p className="solicitud-nota">
-        Tu cotización es válida por {DIAS_VIGENCIA} días naturales, hasta el <strong>{fechaVigencia(recibida.creadaEn ?? Date.now())}</strong>.
-        Si para esa fecha no se confirma, se cancela automáticamente y puedes pedir una nueva.
+        Revisaremos tu solicitud antes del <strong>{fechaVigencia(recibida.creadaEn ?? Date.now())}</strong>.
+        Cuando te enviemos la cotización aprobada, sus precios se respetan {DIAS_VIGENCIA} días naturales desde ese día.
       </p>
       <div className="confirmacion__acciones">
         <Link className="f-btn f-btn--primario" to="/">Ir al catálogo de maquinaria</Link>
@@ -140,7 +164,8 @@ export default function MiCotizacion() {
             <span>{lineas.length} {lineas.length === 1 ? 'EQUIPO' : 'EQUIPOS'}</span>
           </header>
           {costos.lineas.map((linea, indice) => (
-            <div className="linea-equipo" key={indice}>
+            <div className="linea-equipo-bloque" key={indice}>
+            <div className="linea-equipo">
               <div className={`linea-equipo__miniatura${tieneIlustracion(linea) ? '' : ' linea-equipo__miniatura--generica'}`}>
                 <img src={imagenEquipo(linea)} alt="" />
               </div>
@@ -148,11 +173,32 @@ export default function MiCotizacion() {
                 <strong>{linea.nombre}</strong>
                 <span>{dinero(linea.tarifaDia).replace('.00', '')} / día · {linea.cantidad} {linea.cantidad === 1 ? 'unidad' : 'unidades'}</span>
                 <span className="linea-equipo__fechas">{corta(linea.fechaInicio)} – {corta(linea.fechaFin)} · {linea.dias} {linea.dias === 1 ? 'día' : 'días'}</span>
+                {/* HU-14b: cambiar cantidad y fechas sin volver a la ficha */}
+                <div className="linea-equipo__editar">
+                  <div className="paso" role="group" aria-label={`Cantidad de ${linea.nombre}`}>
+                    <button type="button" disabled={enviando || linea.cantidad <= 1} aria-label={`Quitar una unidad de ${linea.nombre}`}
+                      onClick={() => cambiar(indice, { cantidad: Math.max(1, linea.cantidad - 1) })}>−</button>
+                    <output aria-live="polite">{linea.cantidad}</output>
+                    <button type="button" disabled={enviando || linea.cantidad >= MAX_CANTIDAD} aria-label={`Agregar una unidad de ${linea.nombre}`}
+                      onClick={() => cambiar(indice, { cantidad: Math.min(MAX_CANTIDAD, linea.cantidad + 1) })}>+</button>
+                  </div>
+                  <button type="button" className="f-boton-texto" disabled={enviando} aria-expanded={editandoFechas === indice}
+                    aria-label={`Cambiar fechas de ${linea.nombre}`} onClick={() => abrirFechas(indice)}>
+                    {editandoFechas === indice ? 'Cerrar' : 'Cambiar fechas'}
+                  </button>
+                </div>
               </div>
               <div className="linea-equipo__lado">
                 <strong>{dinero(linea.importe).replace('.00', '')}</strong>
-                <button className="f-boton-texto" type="button" disabled={enviando} onClick={() => quitar(indice)} aria-label={`Quitar ${linea.nombre}`}>Quitar</button>
+                <button className="f-boton-texto" type="button" disabled={enviando} onClick={() => quitarLinea(indice)} aria-label={`Quitar ${linea.nombre}`}>Quitar</button>
               </div>
+            </div>
+            {editandoFechas === indice && (
+              <div className="linea-equipo__calendario">
+                <CalendarioRango inicio={borrador.inicio} fin={borrador.fin} onCambio={(inicio, fin) => elegirFechas(indice, inicio, fin)} />
+                <small>{borrador.inicio && !borrador.fin ? 'Ahora elige el último día de renta.' : 'Elige el primer día y luego el último.'}</small>
+              </div>
+            )}
             </div>
           ))}
           <Link className="agregar-otro" to="/">+ Agregar otro equipo</Link>

@@ -1,6 +1,7 @@
 // Dueños: Katia · HU-10 Consultar cotizaciones (KAN-19) · Héctor · HU-15a Aprobar cotización (KAN-15)
-// Diseño: frames «2 · Detalle de solicitud» y «3a · Confirmación: aprobada» del Figma.
-// Rechazar con motivo (HU-15b) llega en otro sprint; el PDF es HU-07.
+// Diseño: frames «2 · Detalle de solicitud», «3a · Confirmación: aprobada» y «3c · Aprobada: PDF y respuesta del cliente».
+// Katia · HU-08: respuesta del cliente (RespuestaCliente). Rechazar con motivo es HU-15b; el PDF es HU-07.
+// Katia · HU-12: frame «3d · Aceptada: enviar a operativa» (EnviarOperativa).
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../../api.js';
@@ -9,10 +10,13 @@ import { useSesion } from '../../auth/Sesion.jsx';
 import IconoCheck from '../../componentes/IconoCheck.jsx';
 import { EstadoCotizacion } from './Cotizaciones.jsx';
 import AccionesCotizacionPdf from '../../componentes/AccionesCotizacionPdf.jsx';
+import RespuestaCliente from '../../componentes/RespuestaCliente.jsx';
+import EnviarOperativa, { NotasOperativa } from '../../componentes/EnviarOperativa.jsx';
+import GenerarContrato from '../../componentes/GenerarContrato.jsx';
 import { cargarOperacion } from '../../servicios/operacion.js';
 import { etapaRenta } from '../../logica/flujo.js';
 import { dinero } from '@compartido/formato.js';
-import { DIAS_VIGENCIA, fechaVigencia } from '@compartido/vigencia.js';
+import { DIAS_VIGENCIA, fechaVigencia, inicioVigencia as desdeCuando } from '@compartido/vigencia.js';
 import { puedeCapturarCotizacion } from '@compartido/perfiles.js';
 
 const corta = (iso) => new Date(`${String(iso).slice(0, 10)}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -28,22 +32,24 @@ export default function DetalleCotizacion() {
   const [seguimiento, setSeguimiento] = useState(null);
   const [falloSeguimiento, setFalloSeguimiento] = useState(false);
   const [intento, setIntento] = useState(0);
+  const [avisoRespuesta, setAvisoRespuesta] = useState('');
 
   useEffect(() => {
     let vigente = true;
-    setCot(null); setError(''); setAprobadaAhora(false);
+    setCot(null); setError(''); setAprobadaAhora(false); setAvisoRespuesta('');
     api.get(`/cotizaciones/${id}`).then((c) => { if (vigente) setCot(c); }).catch((e) => { if (vigente) setError(e.message); });
     return () => { vigente = false; };
   }, [id]);
-  // Ya aprobada: consulta en Operación si sus unidades ya se asignaron.
+  // Ya aprobada (o aceptada y enviada, HU-12): consulta en Operación si sus unidades ya se asignaron.
+  const enOperacion = cot?.estado === 'Aprobada' || (cot?.estado === 'Aceptada' && Boolean(cot?.enviadaOperativaEn));
   useEffect(() => {
     let vigente = true;
     setSeguimiento(null); setFalloSeguimiento(false);
-    if (cot?.estado === 'Aprobada') cargarOperacion()
+    if (enOperacion) cargarOperacion()
       .then((data) => { if (vigente) setSeguimiento(data.rentals.filter((r) => String(r.cotizacionId) === id)); })
       .catch(() => { if (vigente) setFalloSeguimiento(true); });
     return () => { vigente = false; };
-  }, [cot?.estado, id, intento]);
+  }, [enOperacion, id, intento]);
 
   if (error) return (
     <div className="f-tarjeta confirmacion">
@@ -56,6 +62,29 @@ export default function DetalleCotizacion() {
   const c = cot.cliente;
   // HU-07: el servidor solo entrega el PDF al personal comercial (pdf.rutas.js).
   const puedeDescargarPdf = ['admin', 'auxiliar'].includes(usuario?.rol);
+  // R1: los 15 días cuentan desde la aprobación; si no se ha aprobado, desde que se pidió
+  // o desde que el cliente pidió cambios (la fecha más reciente).
+  const inicioVigencia = desdeCuando(cot);
+  const motivoVigencia = inicioVigencia === cot.aprobadaEn ? 'desde que se aprobó'
+    : inicioVigencia === cot.respondidaEn ? 'desde que el cliente pidió cambios' : 'desde que se pidió';
+
+  // HU-08: después de registrar la respuesta, el detalle se actualiza sin recargar.
+  function alResponder(r) {
+    setCot((actual) => ({ ...actual, estado: r.estado, respondidaEn: r.respondidaEn }));
+    setAvisoRespuesta({
+      Aceptada: `Listo: el cliente aceptó la cotización ${r.folio}. Sus equipos siguen apartados; ahora envíala a operativa.`,
+      'No aceptada': `La cotización ${r.folio} quedó como No aceptada y las fechas de sus equipos quedaron libres.`,
+      Cambios: `La cotización ${r.folio} regresó a Pendiente y sus fechas quedaron libres. Edítala con lo que pidió el cliente y apruébala de nuevo.`,
+    }[r.respuesta]);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // HU-12: al enviarla, Operación ya la ve en «Por asignar».
+  function alEnviar(r) {
+    setCot((actual) => ({ ...actual, enviadaOperativaEn: r.enviadaEn, notasEntrega: r.notasEntrega }));
+    setAvisoRespuesta(`Listo: la cotización ${r.folio} se envió a operativa. Ya aparece en Por asignar para que elijan las unidades.`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
   if (aprobadaAhora) return (
     <div className="detalle-aprobada">
@@ -87,7 +116,10 @@ export default function DetalleCotizacion() {
         <div>
           <h1>Cotización {cot.folio} <EstadoCotizacion valor={cot.estado} /></h1>
           <p>Recibida el {recibida(cot.creadaEn)} desde {cot.origen === 'Web' ? 'el formulario web' : 'el panel'}
-            {['Pendiente', 'Aprobada'].includes(cot.estado) && ` · Válida hasta el ${fechaVigencia(cot.creadaEn)}`}</p>
+            {['Pendiente', 'Aprobada'].includes(cot.estado) && ` · Válida hasta el ${fechaVigencia(inicioVigencia)}`}
+            {cot.estado === 'Aceptada' && cot.respondidaEn && ` · Aceptada por el cliente el ${recibida(cot.respondidaEn)}`}
+            {cot.estado === 'Aceptada' && cot.enviadaOperativaEn && ` · Enviada a operativa el ${recibida(cot.enviadaOperativaEn)}`}
+            {cot.estado === 'No aceptada' && cot.respondidaEn && ` · El cliente no la aceptó (${recibida(cot.respondidaEn)})`}</p>
         </div>
       </header>
 
@@ -96,16 +128,17 @@ export default function DetalleCotizacion() {
           Se guardaron los cambios de {cot.folio}. El total ya se recalculó.
         </p>
       )}
+      {avisoRespuesta && <p className="f-alerta f-alerta--exito" role="status" style={{ marginBottom: 16 }}>{avisoRespuesta}</p>}
 
       {/* A1: a los 15 días naturales el sistema la pasa a Vencida y libera sus fechas */}
       {cot.estado === 'Vencida' && (
         <p className="f-alerta" role="status" style={{ marginBottom: 16 }}>
-          Esta cotización venció el {fechaVigencia(cot.creadaEn)}: pasaron {DIAS_VIGENCIA} días desde que se pidió sin que se confirmara.
+          Esta cotización venció el {fechaVigencia(inicioVigencia)}: pasaron {DIAS_VIGENCIA} días {motivoVigencia} sin que se confirmara.
           Sus fechas quedaron libres. Si el cliente todavía la quiere, captura una nueva.
         </p>
       )}
 
-      {cot.estado === 'Aprobada' && (
+      {enOperacion && (
         <section className="f-tarjeta detalle-bloque seguimiento" role="status" aria-labelledby="titulo-seguimiento">
           <h2 className="detalle-bloque__titulo" id="titulo-seguimiento">Seguimiento en Operación</h2>
           {falloSeguimiento ? (
@@ -166,6 +199,11 @@ export default function DetalleCotizacion() {
               <p className="detalle-notas">{cot.notas}</p>
             </section>
           )}
+
+          {/* HU-08: el administrador y el auxiliar registran lo que respondió el cliente */}
+          {puedeDescargarPdf && <RespuestaCliente key={cot.id} cotizacion={cot} onRespondida={alResponder} />}
+          {/* HU-12: notas para quien entrega el equipo */}
+          {puedeDescargarPdf && <NotasOperativa key={`notas-${cot.id}`} cotizacion={cot} />}
         </div>
 
         <div className="detalle__columna">
@@ -186,13 +224,18 @@ export default function DetalleCotizacion() {
           {/* Roles: solo el administrador aprueba; el auxiliar ve un aviso en lugar del botón */}
           {cot.estado === 'Pendiente' && usuario?.rol === 'admin' && (
             <div className="detalle-acciones">
-              <BotonAprobar key={cot.id} cotizacion={cot} onAprobada={(r) => { setCot((actual) => ({ ...actual, estado: r.estado })); setAprobadaAhora(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+              <BotonAprobar key={cot.id} cotizacion={cot} onAprobada={(r) => { setCot((actual) => ({ ...actual, estado: r.estado, aprobadaEn: r.aprobadaEn })); setAprobadaAhora(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
             </div>
           )}
           {cot.estado === 'Pendiente' && usuario?.rol !== 'admin' && (
             <p className="f-alerta detalle-solo-admin">Solo el administrador puede aprobar esta cotización.</p>
           )}
           {cot.estado === 'Aprobada' && puedeDescargarPdf && <AccionesCotizacionPdf cotizacion={cot} />}
+          {puedeDescargarPdf && <EnviarOperativa key={`operativa-${cot.id}`} cotizacion={cot} onEnviada={alEnviar} />}
+          {/* Frame 3d: la Aceptada también descarga su PDF, debajo de «Enviar a operativa» */}
+          {cot.estado === 'Aceptada' && puedeDescargarPdf && <AccionesCotizacionPdf cotizacion={cot} />}
+          {/* HU-11: contrato de la renta aceptada */}
+          {puedeDescargarPdf && <GenerarContrato cotizacion={cot} />}
         </div>
       </div>
     </>

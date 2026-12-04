@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularCostos, calcularEnvio, contarDias } from '../compartido/costos.js';
+import { calcularCostos, calcularEnvio, contarDias, MUNICIPIOS_CON_ENTREGA } from '../compartido/costos.js';
+import { MUNICIPIOS } from '../compartido/constantes.js';
 
 // HU-13a · Costo de la renta
 test('se cuentan el día de inicio y el de fin (del 14 al 16 son 3 días)', () => {
@@ -68,13 +69,22 @@ test('cada zona usa su tarifa: zona 1 $500, zona 2 $1,200 y zona 3 $2,000', () =
   assert.deepEqual(calcularEnvio('Guaymas', 1), { zona: 3, tarifa: 2000, envio: 2000 });
 });
 
-test('fuera de zona no se puede cotizar y se da el motivo', () => {
+test('un municipio que no se atiende no se puede cotizar (R2)', () => {
   const envio = calcularEnvio('Hermosillo', 1);
   assert.equal(envio.fueraDeZona, true);
-  assert.match(envio.motivo, /Hermosillo/);
+  assert.match(envio.motivo, /municipio/);
   const costos = calcularCostos([{ ...unDia, cantidad: 1 }], 'Hermosillo');
   assert.equal(costos.fueraDeZona, true);
   assert.equal(costos.envio, 0);
+});
+
+test('R2 · los 11 municipios del sur de Sonora tienen envío; Álamos en zona 3, Benito Juárez y Quiriego en zona 2', () => {
+  assert.equal(MUNICIPIOS.length, 11);
+  assert.ok(!MUNICIPIOS.includes('Hermosillo'));
+  assert.deepEqual(MUNICIPIOS_CON_ENTREGA, MUNICIPIOS);
+  assert.equal(calcularEnvio('Álamos', 1).zona, 3);
+  assert.equal(calcularEnvio('Benito Juárez', 1).zona, 2);
+  assert.equal(calcularEnvio('Quiriego', 1).zona, 2);
 });
 
 test('un municipio que no está en la lista no se puede cotizar', () => {

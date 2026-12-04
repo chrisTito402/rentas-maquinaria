@@ -1,0 +1,11 @@
+/* Dueña: Katia · HU-08 · tarjeta «Respuesta del cliente» del frame 3c */
+.respuesta-cliente__opciones { border: 0; padding: 0; margin: 0; min-width: 0; }
+.respuesta-cliente__opciones legend { padding: 0; margin-bottom: 12px; font-size: 15px; font-weight: 600; color: var(--f-texto); }
+.respuesta-cliente__botones { display: flex; flex-wrap: wrap; gap: 10px; }
+.respuesta-cliente__botones .f-btn { min-height: 40px; padding: 0 16px; font-size: 14px; }
+.respuesta-cliente p.respuesta-cliente__ayuda { margin: 14px 0 0; font-size: 12px; color: var(--f-texto-2); }
+.respuesta-cliente .f-alerta { margin: 12px 0 0; }
+
+@media (max-width: 600px) {
+  .respuesta-cliente__botones .f-btn { flex: 1 1 100%; }
+}

@@ -36,6 +36,7 @@ export default function App() {
         <Route index element={<Navigate to="inicio" replace />} />
         <Route path="cuentas" element={<Cuentas />} />
         <Route path="inicio" element={<Operacion vista="inicio" />} />
+        <Route path="catalogo" element={<Catalogo interno />} />
         <Route path="cotizaciones" element={<CotizacionesComercial />} />
         <Route path="cotizaciones/nueva" element={<NuevaCotizacion />} />
         <Route path="cotizaciones/:id/editar" element={<EditarCotizacion />} />

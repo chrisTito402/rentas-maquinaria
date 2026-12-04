@@ -1,5 +1,6 @@
 // Dueño: Katia · HU-10 Consultar cotizaciones (KAN-19)
 // Diseño: frame «1 · Bandeja de solicitudes» del Figma. Los filtros por estado y origen llegan con HU-16.
+// Retro del Sprint 2: selector «Ordenar por».
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../api.js';
@@ -26,6 +27,15 @@ function haceCuanto(iso) {
   return dias === 1 ? 'ayer' : `hace ${dias} d`;
 }
 
+// valor que entiende el backend -> texto del selector y del pie de la tabla
+const ORDENES = [
+  { valor: 'recientes', texto: 'Más recientes', pie: 'de la más reciente a la más antigua' },
+  { valor: 'antiguas', texto: 'Más antiguas', pie: 'de la más antigua a la más reciente' },
+  { valor: 'renta', texto: 'Renta más próxima', pie: 'por fecha de renta, la más próxima primero' },
+  { valor: 'total', texto: 'Mayor total', pie: 'del total más alto al más bajo' },
+  { valor: 'cliente', texto: 'Cliente (A–Z)', pie: 'por cliente, de la A a la Z' },
+];
+
 export function EstadoCotizacion({ valor }) {
   return <span className={`f-estado f-estado--${String(valor || '').toLowerCase().replace(' ', '-')}`}>{valor}</span>;
 }
@@ -36,6 +46,7 @@ export default function Cotizaciones() {
   const [busqueda, setBusqueda] = useState('');
   const [estado, setEstado] = useState('');
   const [origen, setOrigen] = useState('');
+  const [orden, setOrden] = useState('recientes');
   const [lista, setLista] = useState(null);
   const [conteo, setConteo] = useState({});      // cuántas hay de cada estado, para las pestañas
   const [error, setError] = useState('');
@@ -46,8 +57,8 @@ export default function Cotizaciones() {
     setError('');
     const espera = setTimeout(() => {              // busca 300 ms después de dejar de escribir
       // Se pide sin estado para contar las pestañas; la lista se pide ya filtrada.
-      const todas = api.get(`/cotizaciones?${new URLSearchParams({ q: busqueda, origen })}`);
-      const filtradas = estado ? api.get(`/cotizaciones?${new URLSearchParams({ q: busqueda, estado, origen })}`) : todas;
+      const todas = api.get(`/cotizaciones?${new URLSearchParams({ q: busqueda, origen, orden })}`);
+      const filtradas = estado ? api.get(`/cotizaciones?${new URLSearchParams({ q: busqueda, estado, origen, orden })}`) : todas;
       Promise.all([todas, filtradas])
         .then(([datosTodas, datos]) => {
           if (!vigente) return;
@@ -59,7 +70,7 @@ export default function Cotizaciones() {
         .catch((e) => { if (vigente) setError(e.message); });
     }, 300);
     return () => { vigente = false; clearTimeout(espera); };
-  }, [busqueda, estado, origen, intento]);
+  }, [busqueda, estado, origen, orden, intento]);
 
   const hayFiltros = Boolean(busqueda || estado || origen);
   function limpiarFiltros() {
@@ -99,6 +110,12 @@ export default function Cotizaciones() {
               <select id="origen" value={origen} onChange={(e) => setOrigen(e.target.value)}>
                 <option value="">Origen: Todos</option>
                 {ORIGENES.map((o) => <option key={o} value={o}>Origen: {o}</option>)}
+              </select>
+            </div>
+            <div className="f-campo bandeja__orden">
+              <label htmlFor="orden" className="sr-only">Ordenar por</label>
+              <select id="orden" value={orden} onChange={(e) => setOrden(e.target.value)}>
+                {ORDENES.map((o) => <option key={o.valor} value={o.valor}>Ordenar: {o.texto}</option>)}
               </select>
             </div>
           </div>
@@ -151,7 +168,7 @@ export default function Cotizaciones() {
             </tbody>
           </table>
         )}
-        {lista?.length > 0 && <p className="bandeja__pie">{lista.length} {lista.length === 1 ? 'cotización' : 'cotizaciones'} · de la más reciente a la más antigua</p>}
+        {lista?.length > 0 && <p className="bandeja__pie">{lista.length} {lista.length === 1 ? 'cotización' : 'cotizaciones'} · {ORDENES.find((o) => o.valor === orden).pie}</p>}
       </section>
     </>
   );

@@ -5,11 +5,14 @@ import { app } from '../backend/src/app.js';
 import { query, pool } from '../backend/src/db.js';
 import { listarEquipos } from '../backend/src/catalogo.js';
 import { rangosOcupados } from '../backend/src/rutas/ocupadas.rutas.js';
-import { validarYCalcular } from '../backend/src/cotizacion.js';
+import { cotizacionesAprobadas } from '../backend/src/reservaciones.js';
+import { validarYCalcular, actualizarCotizacion } from '../backend/src/cotizacion.js';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { cifrarUsuario, indiceUsuario, hashContrasena } from '../backend/src/auth/credenciales.js';
 import { hashToken, nombreCookie } from '../backend/src/auth/sesion.js';
+import { hoyMx } from '../compartido/fechas.js';
+import { fecha } from '../compartido/formato.js';
 
 // Pruebas de la API comercial: HU-01a, HU-04, HU-14a y HU-15a.
 // Las que guardan datos usan la base de backend/.env y borran lo que crean.
@@ -52,13 +55,19 @@ const pedir = async (metodo, ruta, cuerpo) => {
   return { status: respuesta.status, datos: await respuesta.json() };
 };
 
+const enDias = (dias) => {
+  const dia = new Date(`${hoyMx()}T12:00:00Z`);
+  dia.setUTCDate(dia.getUTCDate() + dias);
+  return dia.toISOString().slice(0, 10);
+};
+
 const solicitud = {
   cliente: {
     nombre: 'Prueba Automática', telefono: '6441234567', correo: 'prueba@correo.com',
     empresa: '', municipio: 'Cajeme', direccion: 'Calle de prueba 1', codigoPostal: '85000', colonia: 'Ciudad Obregón Centro',
   },
   notas: 'Creada por npm test',
-  lineas: [{ equipoId: 1, cantidad: 1, fechaInicio: '2026-12-01', fechaFin: '2026-12-03' }],
+  lineas: [{ equipoId: 1, cantidad: 1, fechaInicio: enDias(35), fechaFin: enDias(37) }],
 };
 
 // HU-14a · sin base: la solicitud se valida antes de guardar
@@ -79,12 +88,20 @@ test('HU-14a · rechaza cantidades fuera de 1 a 20, fechas al revés y notas de 
   const linea = solicitud.lineas[0];
   const casos = [
     { ...solicitud, lineas: [{ ...linea, cantidad: 21 }] },
-    { ...solicitud, lineas: [{ ...linea, fechaInicio: '2026-12-05', fechaFin: '2026-12-01' }] },
+    { ...solicitud, lineas: [{ ...linea, fechaInicio: enDias(39), fechaFin: enDias(35) }] },
     { ...solicitud, notas: 'a'.repeat(501) },
   ];
   for (const caso of casos) {
     assert.equal((await pedir('POST', '/api/cotizaciones/web', caso)).status, 400);
   }
+});
+
+test('HU-02b · el servidor rechaza una fecha de inicio pasada sin consultar la base', async () => {
+  const { status, datos } = await pedir('POST', '/api/cotizaciones/web', {
+    ...solicitud, lineas: [{ ...solicitud.lineas[0], fechaInicio: enDias(-1), fechaFin: enDias(2) }],
+  });
+  assert.equal(status, 400);
+  assert.match(datos.error, /fecha de inicio.*ya pasó/i);
 });
 
 test('HU-04 y HU-15a · un id inválido responde 404', async () => {
@@ -113,6 +130,14 @@ test('HU-01a y HU-01b · el catálogo público muestra la foto y reserva la disp
   const { rows: [guardado] } = await query('SELECT foto, disponible FROM equipos WHERE id = $1', [datos[0].id]);
   assert.equal(datos[0].foto, guardado.foto);
   assert.ok(!('disponible' in datos[0]));
+});
+
+test('HU-03 · el catálogo interno muestra disponibilidad y admite el filtro combinado', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const { status, datos } = await pedir('GET', `/api/interno/equipos?tipo=Montacargas&desde=${enDias(120)}&hasta=${enDias(121)}&disponibles=1`);
+  assert.equal(status, 200);
+  assert.ok(Array.isArray(datos));
+  assert.ok(datos.every((e) => e.tipo === 'Montacargas' && e.disponible));
 });
 
 test('HU-04 · la ficha trae características y un equipo que no existe da 404', async (t) => {
@@ -153,13 +178,13 @@ const borrarCotizacion = async (id) => {
   if (rows.length) await query('DELETE FROM clientes WHERE id = $1', [rows[0].cliente_id]);
 };
 
-test('HU-13b · fuera de zona no se guarda y se marca el municipio', async (t) => {
+test('HU-13b + R2 · un municipio que no se atiende no se guarda y se marca el municipio', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
   const { status, datos } = await pedir('POST', '/api/cotizaciones/web', {
     ...solicitud, cliente: { ...solicitud.cliente, municipio: 'Hermosillo', codigoPostal: '83000', colonia: 'Hermosillo Centro' },
   });
   assert.equal(status, 400);
-  assert.match(datos.errores.municipio, /Hermosillo/);
+  assert.ok(datos.errores.municipio);
 });
 
 test('HU-13b · el servidor guarda el envío por unidad y el IVA sobre renta + envío', async (t) => {
@@ -182,35 +207,37 @@ const lineaEn = (fechaInicio, fechaFin) => ({ equipoId: 3, cantidad: 1, fechaIni
 
 test('HU-02a · al aprobar se apartan las fechas y el cliente puede solicitar fechas que requieren revisión interna', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
-  const primera = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-03-10', '2027-03-12')] });
+  const inicio = enDias(90);
+  const fin = enDias(92);
+  const primera = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn(inicio, fin)] });
   assert.equal(primera.status, 201);
   t.after(() => borrarCotizacion(primera.datos.id));
 
   // Pendiente todavía no aparta
-  assert.deepEqual((await pedir('GET', '/api/interno/equipos/3/ocupadas')).datos.filter((o) => o.inicio.startsWith('2027-03')), []);
+  assert.ok(!(await pedir('GET', '/api/interno/equipos/3/ocupadas')).datos.some((o) => o.inicio === inicio));
 
   assert.equal((await pedir('PATCH', `/api/cotizaciones/${primera.datos.id}/aprobar`)).status, 200);
   const ocupadas = (await pedir('GET', '/api/interno/equipos/3/ocupadas')).datos;
-  assert.ok(ocupadas.some((o) => o.inicio === '2027-03-10' && o.fin === '2027-03-12'));
+  assert.ok(ocupadas.some((o) => o.inicio === inicio && o.fin === fin));
 
-  const choca = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-03-12', '2027-03-14')] });
+  const choca = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn(fin, enDias(94))] });
   assert.equal(choca.status, 201);
   t.after(() => borrarCotizacion(choca.datos.id));
 
-  const libre = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-03-13', '2027-03-15')] });
+  const libre = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn(enDias(93), enDias(95))] });
   assert.equal(libre.status, 201);
   t.after(() => borrarCotizacion(libre.datos.id));
 });
 
 test('HU-02a · no se aprueba una cotización cuyas fechas ya están apartadas', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
-  const a = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-04-01', '2027-04-03')] });
-  const b = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-04-03', '2027-04-05')] });
+  const a = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn(enDias(110), enDias(112))] });
+  const b = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn(enDias(112), enDias(114))] });
   t.after(async () => { await borrarCotizacion(a.datos.id); await borrarCotizacion(b.datos.id); });
   assert.equal((await pedir('PATCH', `/api/cotizaciones/${a.datos.id}/aprobar`)).status, 200);
   const segunda = await pedir('PATCH', `/api/cotizaciones/${b.datos.id}/aprobar`);
   assert.equal(segunda.status, 409);
-  assert.match(segunda.datos.error, /ya está rentado del 01\/04\/2027 al 03\/04\/2027/);
+  assert.ok(segunda.datos.error.includes(`ya está rentado del ${fecha(enDias(110))} al ${fecha(enDias(112))}`));
   const { rows } = await query('SELECT estado FROM cotizaciones WHERE id = $1', [b.datos.id]);
   assert.equal(rows[0].estado, 'Pendiente');
 });
@@ -360,7 +387,8 @@ const crearConEdad = async (t, dias, aprobar = false) => {
   assert.equal(creada.status, 201);
   t.after(() => borrarCotizacion(creada.datos.id));
   if (aprobar) assert.equal((await pedir('PATCH', `/api/cotizaciones/${creada.datos.id}/aprobar`)).status, 200);
-  await query(`UPDATE cotizaciones SET creada_en = NOW() - make_interval(days => $2::int) WHERE id = $1`, [creada.datos.id, dias]);
+  await query(`UPDATE cotizaciones SET creada_en = NOW() - make_interval(days => $2::int),
+                      aprobada_en = aprobada_en - make_interval(days => $2::int) WHERE id = $1`, [creada.datos.id, dias]);
   return creada.datos;
 };
 const estadoDe = async (id) => (await pedir('GET', `/api/cotizaciones/${id}`)).datos.estado;
@@ -388,6 +416,19 @@ test('A1 · una Aprobada sin unidades asignadas vence y libera sus fechas', asyn
   assert.equal(await estadoDe(cotizacion.id), 'Vencida');
   const ocupadas = await rangosOcupados({ query }, solicitud.lineas[0].equipoId);
   assert.ok(!ocupadas.some((rango) => rango.folio === cotizacion.folio));
+});
+
+test('R1 · una Aprobada cuenta sus 15 días desde que se aprobó, no desde que se pidió', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await crearConEdad(t, 14);
+  assert.equal((await pedir('PATCH', `/api/cotizaciones/${cotizacion.id}/aprobar`)).status, 200);
+  // se pidió hace 20 días y se aprobó hace 3: sigue vigente
+  await query(`UPDATE cotizaciones SET creada_en = NOW() - INTERVAL '20 days', aprobada_en = NOW() - INTERVAL '3 days' WHERE id = $1`, [cotizacion.id]);
+  const detalle = (await pedir('GET', `/api/cotizaciones/${cotizacion.id}`)).datos;
+  assert.equal(detalle.estado, 'Aprobada');
+  assert.ok(detalle.aprobadaEn);
+  await query(`UPDATE cotizaciones SET aprobada_en = NOW() - INTERVAL '15 days' WHERE id = $1`, [cotizacion.id]);
+  assert.equal(await estadoDe(cotizacion.id), 'Vencida');
 });
 
 test('A1 · una Aprobada con unidades ya asignadas por Operación no vence', async (t) => {
@@ -523,4 +564,230 @@ test('HU-09 · sin sesión no se puede editar', async () => {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(solicitud),
   });
   assert.equal(respuesta.status, 401);
+});
+
+// HU-08 · Registrar respuesta del cliente
+const aprobadaEn = async (t, fechaInicio, fechaFin) => {
+  const creada = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn(fechaInicio, fechaFin)] });
+  assert.equal(creada.status, 201);
+  t.after(() => borrarCotizacion(creada.datos.id));
+  assert.equal((await pedir('PATCH', `/api/cotizaciones/${creada.datos.id}/aprobar`)).status, 200);
+  return creada.datos;
+};
+const apartada = async (folio) => (await rangosOcupados({ query }, 3)).some((rango) => rango.folio === folio);
+const responder = (id, respuesta) => pedir('POST', `/api/cotizaciones/${id}/respuesta`, { respuesta });
+// Simula que Operación ya apartó una unidad para la cotización; se borra al terminar la prueba.
+const unidadAsignada = async (t, cotizacionId) => {
+  const unidad = 'PRUEBA-' + randomBytes(4).toString('hex');
+  await query('INSERT INTO operacion_equipos (id, datos) VALUES ($1, $2)', [unidad, { id: unidad, state: 'apartado' }]);
+  await query('INSERT INTO operacion_rentas (id, equipo_id, datos) VALUES ($1, $1, $2)',
+    [unidad, { id: unidad, unit: unidad, cotizacionId, status: 'apartado' }]);
+  t.after(async () => {
+    await query('DELETE FROM operacion_rentas WHERE id = $1', [unidad]);
+    await query('DELETE FROM operacion_equipos WHERE id = $1', [unidad]);
+  });
+  return unidad;
+};
+
+test('HU-08 · Aceptada sigue apartando sus fechas y guarda cuándo respondió', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await aprobadaEn(t, '2027-06-01', '2027-06-03');
+  const { status, datos } = await responder(cotizacion.id, 'Aceptada');
+  assert.equal(status, 200);
+  assert.equal(datos.estado, 'Aceptada');
+  assert.ok(await apartada(cotizacion.folio));
+  const detalle = (await pedir('GET', `/api/cotizaciones/${cotizacion.id}`)).datos;
+  assert.equal(detalle.estado, 'Aceptada');
+  assert.ok(detalle.respondidaEn);
+  assert.equal(detalle.enviadaOperativaEn, null);
+  // ya respondida no se vuelve a responder
+  assert.equal((await responder(cotizacion.id, 'No aceptada')).status, 409);
+});
+
+test('HU-08 · No aceptada libera las fechas de sus equipos', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await aprobadaEn(t, '2027-06-05', '2027-06-07');
+  assert.ok(await apartada(cotizacion.folio));
+  const { status, datos } = await responder(cotizacion.id, 'No aceptada');
+  assert.equal(status, 200);
+  assert.equal(datos.estado, 'No aceptada');
+  assert.ok(!(await apartada(cotizacion.folio)));
+});
+
+test('HU-08 · si pide cambios regresa a Pendiente, libera fechas y se puede aprobar otra vez', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await aprobadaEn(t, '2027-06-09', '2027-06-11');
+  const { status, datos } = await responder(cotizacion.id, 'Cambios');
+  assert.equal(status, 200);
+  assert.equal(datos.estado, 'Pendiente');
+  assert.ok(!(await apartada(cotizacion.folio)));
+  assert.equal((await pedir('PATCH', `/api/cotizaciones/${cotizacion.id}/aprobar`)).status, 200);
+});
+
+test('HU-08 · solo una Aprobada recibe respuesta; respuesta inválida 400 y id que no existe 404', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const pendiente = await pedir('POST', '/api/cotizaciones/web', solicitud);
+  t.after(() => borrarCotizacion(pendiente.datos.id));
+  const comoPendiente = await responder(pendiente.datos.id, 'Aceptada');
+  assert.equal(comoPendiente.status, 409);
+  assert.match(comoPendiente.datos.error, /Aprobadas/);
+  assert.equal((await responder(pendiente.datos.id, 'Tal vez')).status, 400);
+  assert.equal((await responder(pendiente.datos.id, 'toString')).status, 400);
+  assert.equal((await responder(999999, 'Aceptada')).status, 404);
+  assert.equal(await estadoDe(pendiente.datos.id), 'Pendiente');
+});
+
+test('HU-08 · el auxiliar también registra la respuesta del cliente', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await aprobadaEn(t, '2027-06-13', '2027-06-15');
+  const usuario = 'auxiliar-' + randomBytes(8).toString('hex');
+  const { rows: [cuenta] } = await query(
+    "INSERT INTO auth_usuarios (usuario_cifrado, usuario_indice, contrasena_hash, rol) VALUES ($1, $2, $3, 'auxiliar') RETURNING id",
+    [cifrarUsuario(usuario), indiceUsuario(usuario), await hashContrasena(randomBytes(32).toString('hex'))]);
+  t.after(() => query('DELETE FROM auth_usuarios WHERE id = $1', [cuenta.id]));
+  const token = randomBytes(32).toString('hex');
+  await query("INSERT INTO auth_sesiones (token_hash, usuario_id, vence_en) VALUES ($1, $2, NOW() + INTERVAL '1 hour')", [hashToken(token), cuenta.id]);
+  const respuesta = await fetch(`${origen}/api/cotizaciones/${cotizacion.id}/respuesta`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: `${nombreCookie()}=${token}` },
+    body: JSON.stringify({ respuesta: 'Aceptada' }),
+  });
+  assert.equal(respuesta.status, 200);
+  assert.equal(await estadoDe(cotizacion.id), 'Aceptada');
+});
+
+test('HU-08 · con unidades ya asignadas por Operación no se liberan sus fechas', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await aprobadaEn(t, '2027-06-17', '2027-06-19');
+  await unidadAsignada(t, cotizacion.id);
+  const cambios = await responder(cotizacion.id, 'Cambios');
+  assert.equal(cambios.status, 409);
+  assert.match(cambios.datos.error, /Operación ya asignó/);
+  assert.equal(await estadoDe(cotizacion.id), 'Aprobada');
+  assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
+});
+
+test('HU-08 · una Aceptada no vence y una que regresó por cambios cuenta 15 días desde la respuesta', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const aceptada = await aprobadaEn(t, '2027-06-21', '2027-06-23');
+  assert.equal((await responder(aceptada.id, 'Aceptada')).status, 200);
+  const cambios = await aprobadaEn(t, '2027-06-25', '2027-06-27');
+  assert.equal((await responder(cambios.id, 'Cambios')).status, 200);
+  // las dos se pidieron hace 20 días; la de cambios se respondió hace 3
+  await query("UPDATE cotizaciones SET creada_en = NOW() - INTERVAL '20 days', aprobada_en = NOW() - INTERVAL '19 days' WHERE id = ANY($1::int[])", [[aceptada.id, cambios.id]]);
+  await query("UPDATE cotizaciones SET respondida_en = NOW() - INTERVAL '3 days' WHERE id = $1", [cambios.id]);
+  assert.equal(await estadoDe(aceptada.id), 'Aceptada');
+  assert.equal(await estadoDe(cambios.id), 'Pendiente');
+  await query("UPDATE cotizaciones SET respondida_en = NOW() - INTERVAL '15 days' WHERE id = $1", [cambios.id]);
+  assert.equal(await estadoDe(cambios.id), 'Vencida');
+});
+
+// HU-12 · Enviar rentas aceptadas a operativa
+const aceptadaEn = async (t, fechaInicio, fechaFin) => {
+  const cotizacion = await aprobadaEn(t, fechaInicio, fechaFin);
+  assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
+  return cotizacion;
+};
+const enviar = (id, cuerpo = {}) => pedir('POST', `/api/cotizaciones/${id}/operativa`, cuerpo);
+const porAsignar = async (id) => (await cotizacionesAprobadas({ query }, id))[0];
+
+test('HU-12 · una Aceptada enviada llega a Operación con sus notas de entrega', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await aceptadaEn(t, '2027-07-01', '2027-07-03');
+  assert.equal(await porAsignar(cotizacion.id), undefined);   // aceptada pero sin enviar: Operación no la ve
+
+  const { status, datos } = await enviar(cotizacion.id, { notasEntrega: '  Entrar por la puerta 3  ' });
+  assert.equal(status, 200);
+  assert.ok(datos.enviadaEn);
+  assert.equal(datos.notasEntrega, 'Entrar por la puerta 3');
+
+  const detalle = (await pedir('GET', `/api/cotizaciones/${cotizacion.id}`)).datos;
+  assert.equal(detalle.estado, 'Aceptada');
+  assert.ok(detalle.enviadaOperativaEn);
+  assert.equal(detalle.notasEntrega, 'Entrar por la puerta 3');
+  const enOperacion = await porAsignar(cotizacion.id);
+  assert.equal(enOperacion.folio, cotizacion.folio);
+  assert.equal(enOperacion.notasEntrega, 'Entrar por la puerta 3');
+  assert.ok(await apartada(cotizacion.folio));
+
+  const otraVez = await enviar(cotizacion.id);
+  assert.equal(otraVez.status, 409);
+  assert.match(otraVez.datos.error, /ya se envió/);
+});
+
+test('HU-12 · sin notas también se envía; solo Aceptadas, notas inválidas 400 y id que no existe 404', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const aprobada = await aprobadaEn(t, '2027-07-05', '2027-07-07');
+  const comoAprobada = await enviar(aprobada.id);
+  assert.equal(comoAprobada.status, 409);
+  assert.match(comoAprobada.datos.error, /aceptó/);
+
+  const cotizacion = await aceptadaEn(t, '2027-07-09', '2027-07-11');
+  assert.equal((await enviar(cotizacion.id, { notasEntrega: 12 })).status, 400);
+  assert.equal((await enviar(cotizacion.id, { notasEntrega: 'x'.repeat(501) })).status, 400);
+  assert.equal((await enviar(999999)).status, 404);
+  const { status, datos } = await enviar(cotizacion.id);
+  assert.equal(status, 200);
+  assert.equal(datos.notasEntrega, null);
+});
+
+test('HU-12 · si Operación ya había asignado unidades, las notas llegan a esas rentas', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await aprobadaEn(t, '2027-07-13', '2027-07-15');
+  const unidad = await unidadAsignada(t, cotizacion.id);
+  assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
+  assert.equal((await enviar(cotizacion.id, { notasEntrega: 'Se requiere operador certificado' })).status, 200);
+  const { rows: [renta] } = await query('SELECT datos FROM operacion_rentas WHERE id = $1', [unidad]);
+  assert.equal(renta.datos.deliveryNotes, 'Se requiere operador certificado');
+});
+
+// Retro del Sprint 2 · ordenar la lista de cotizaciones
+test('Retro Sprint 2 · la lista se ordena por total, antigüedad o cliente; un orden desconocido es 400', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const porTotal = await pedir('GET', '/api/cotizaciones?orden=total');
+  assert.equal(porTotal.status, 200);
+  const totales = porTotal.datos.map((c) => Number(c.total));
+  assert.deepEqual(totales, [...totales].sort((a, b) => b - a));
+
+  const recientes = (await pedir('GET', '/api/cotizaciones')).datos.map((c) => c.id);
+  const antiguas = (await pedir('GET', '/api/cotizaciones?orden=antiguas')).datos.map((c) => c.id);
+  assert.deepEqual(antiguas, [...recientes].reverse());
+
+  // dos clientes de prueba: «zeta» se capturó primero, pero por nombre va después de «alfa»
+  for (const empresa of ['Zeta Orden Prueba', 'alfa Orden Prueba']) {
+    const creada = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, cliente: { ...solicitud.cliente, empresa } });
+    assert.equal(creada.status, 201);
+    t.after(() => borrarCotizacion(creada.datos.id));
+  }
+  const porCliente = (await pedir('GET', '/api/cotizaciones?orden=cliente&q=Orden Prueba')).datos.map((c) => c.empresa);
+  assert.deepEqual(porCliente, ['alfa Orden Prueba', 'Zeta Orden Prueba']);
+
+  assert.equal((await pedir('GET', '/api/cotizaciones?orden=renta')).status, 200);
+  assert.equal((await pedir('GET', '/api/cotizaciones?orden=id;DROP')).status, 400);
+  assert.equal((await pedir('GET', '/api/cotizaciones?orden=toString')).status, 400);
+});
+
+// HU-11 · Generar contrato de renta
+test('HU-11 · sin sesión no se puede descargar ningún contrato', async () => {
+  assert.equal((await fetch(origen + '/api/cotizaciones/1/contrato')).status, 401);
+});
+
+test('HU-11 · solo una Aceptada genera su contrato en PDF', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await aprobadaEn(t, '2027-08-02', '2027-08-04');
+  const ruta = `/api/cotizaciones/${cotizacion.id}/contrato`;
+  const descargar = (url) => fetch(origen + url, { headers: { Cookie: cookie } });
+
+  assert.equal((await descargar('/api/cotizaciones/no/contrato')).status, 400);
+  assert.equal((await descargar('/api/cotizaciones/999999/contrato')).status, 404);
+  const comoAprobada = await descargar(ruta);
+  assert.equal(comoAprobada.status, 409);
+  assert.match((await comoAprobada.json()).error, /aceptó/);
+
+  assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
+  const respuesta = await descargar(ruta);
+  assert.equal(respuesta.status, 200);
+  assert.match(respuesta.headers.get('content-type'), /application\/pdf/);
+  assert.match(respuesta.headers.get('content-disposition'), new RegExp(`${cotizacion.folio.replace('COT-', 'CTR-')}\\.pdf`));
+  assert.ok(Buffer.from(await respuesta.arrayBuffer()).subarray(0, 5).toString() === '%PDF-');
 });

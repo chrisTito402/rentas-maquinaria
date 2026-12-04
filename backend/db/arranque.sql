@@ -31,12 +31,7 @@ CREATE TABLE IF NOT EXISTS cotizaciones (
   envio       NUMERIC(12,2) NOT NULL DEFAULT 0,   -- HU-13b
   iva         NUMERIC(12,2) NOT NULL,
   total       NUMERIC(12,2) NOT NULL,
-  creada_en   TIMESTAMP     NOT NULL DEFAULT NOW(),
-  -- Sprint 3
-  motivo_rechazo        TEXT,          -- HU-15b
-  respondida_en         TIMESTAMPTZ,   -- HU-08
-  enviada_operativa_en  TIMESTAMPTZ,   -- HU-12
-  actualizada_en        TIMESTAMPTZ    -- HU-09
+  creada_en   TIMESTAMP     NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS cotizacion_equipos (
@@ -72,6 +67,8 @@ ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS envio      NUMERIC(12,2) NOT N
 ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS motivo_rechazo       TEXT;          -- HU-15b
 ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS respondida_en        TIMESTAMPTZ;   -- HU-08
 ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS enviada_operativa_en TIMESTAMPTZ;   -- HU-12
+ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS notas_entrega        VARCHAR(500);  -- HU-12
+ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS aprobada_en          TIMESTAMPTZ;   -- R1
 ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS actualizada_en       TIMESTAMPTZ;   -- HU-09
 
 -- A4 (re-presentación del Sprint 1): código postal y colonia del cliente.

@@ -7,14 +7,25 @@ import { vencerCotizaciones } from '../vigencia.js';
 
 const r = Router();
 
-// GET /api/cotizaciones?q=texto&estado=Aprobada&origen=Panel
-// busca por folio o por cliente y filtra por estado y origen (HU-16); la más reciente primero
+// Retro del Sprint 2: formas de ordenar la lista. Solo se usan estas, nunca lo que mande el navegador.
+const ORDENES = {
+  recientes: 'c.creada_en DESC, c.id DESC',
+  antiguas: 'c.creada_en ASC, c.id ASC',
+  renta: 'MIN(ce.fecha_inicio) ASC NULLS LAST, c.id DESC',
+  total: 'c.total DESC, c.id DESC',
+  cliente: "lower(COALESCE(NULLIF(cl.empresa, ''), cl.nombre)) ASC, c.id DESC",
+};
+
+// GET /api/cotizaciones?q=texto&estado=Aprobada&origen=Panel&orden=recientes
+// busca por folio o por cliente y filtra por estado y origen (HU-16); por defecto, la más reciente primero
 r.get('/', async (req, res) => {
   const q = String(req.query.q ?? '').trim();
   const estado = String(req.query.estado ?? '');
   const origen = String(req.query.origen ?? '');
+  const orden = String(req.query.orden || 'recientes');
   if (estado && !ESTADOS.includes(estado)) throw errorHttp(400, 'Estado no válido');
   if (origen && !ORIGENES.includes(origen)) throw errorHttp(400, 'Origen no válido');
+  if (!Object.hasOwn(ORDENES, orden)) throw errorHttp(400, 'Orden no válido');
   await vencerCotizaciones();   // A1: así la lista nunca muestra como vigente una que ya venció
   const { rows } = await query(
     `SELECT c.id, c.folio, cl.nombre AS cliente, cl.empresa, c.origen, c.estado, c.total,
@@ -31,7 +42,7 @@ r.get('/', async (req, res) => {
         AND ($2::text = '' OR c.estado = $2::text)
         AND ($3::text = '' OR c.origen = $3::text)
       GROUP BY c.id, cl.nombre, cl.empresa
-      ORDER BY c.creada_en DESC, c.id DESC`,
+      ORDER BY ${ORDENES[orden]}`,
     [q, estado, origen],
   );
   res.json(rows);
@@ -44,6 +55,9 @@ r.get('/:id', async (req, res) => {
   await vencerCotizaciones();
   const { rows } = await query(
     `SELECT c.id, c.folio, c.origen, c.estado, c.notas, c.subtotal, c.envio, c.iva, c.total, c.creada_en AS "creadaEn",
+            -- Sprint 3: motivo (HU-15b), respuesta del cliente (HU-08) y envío a operativa (HU-12)
+            c.motivo_rechazo AS "motivoRechazo", c.respondida_en AS "respondidaEn", c.aprobada_en AS "aprobadaEn",
+            c.enviada_operativa_en AS "enviadaOperativaEn", c.notas_entrega AS "notasEntrega",
             json_build_object('nombre', cl.nombre, 'telefono', cl.telefono, 'correo', cl.correo,
                               'empresa', cl.empresa, 'municipio', cl.municipio, 'direccion', cl.direccion,
                               'codigoPostal', cl.codigo_postal, 'colonia', cl.colonia) AS cliente
