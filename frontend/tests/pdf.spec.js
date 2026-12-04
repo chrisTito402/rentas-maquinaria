@@ -45,6 +45,10 @@ test('HU-07 · los botones aparecen al aprobar y siguen visibles al recargar', a
 
   await page.getByRole('button', { name: 'Aprobar cotización' }).click();
   await expect(page.getByRole('heading', { name: 'Cotización aprobada' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Continuar a asignación' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Registrar respuesta del cliente' }).click();
+  await expect(page.getByRole('region', { name: 'Respuesta del cliente' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Seguimiento en Operación' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Descargar PDF' })).toBeVisible();
   const whatsapp = page.getByRole('link', { name: 'Enviar por WhatsApp' });
   await expect(whatsapp).toHaveAttribute('target', '_blank');

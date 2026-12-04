@@ -26,7 +26,7 @@ export function NotasOperativa({ cotizacion }) {
   );
 }
 
-export default function EnviarOperativa({ cotizacion, onEnviada }) {
+export default function EnviarOperativa({ cotizacion, onEnviada, contratoFirmado = false }) {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
   const enCurso = useRef(false);
@@ -35,7 +35,7 @@ export default function EnviarOperativa({ cotizacion, onEnviada }) {
 
   async function enviar(e) {
     e.preventDefault();
-    if (enCurso.current) return;
+    if (enCurso.current || !contratoFirmado) return;
     enCurso.current = true;
     setEnviando(true);
     setError('');
@@ -53,9 +53,10 @@ export default function EnviarOperativa({ cotizacion, onEnviada }) {
 
   return (
     <form id="form-operativa" className="enviar-operativa" onSubmit={(e) => void enviar(e)}>
-      <button className="f-btn f-btn--primario" type="submit" disabled={enviando}>
+      <button className="f-btn f-btn--primario" type="submit" disabled={enviando || !contratoFirmado}>
         {enviando ? 'Enviando…' : 'Enviar a operativa'}
       </button>
+      {!contratoFirmado && <p className="f-alerta" role="status">Primero adjunta la copia firmada del contrato para enviar esta cotización a operativa.</p>}
       {error && <p className="f-alerta f-alerta--error" role="alert">{error}</p>}
       <p className="enviar-operativa__ayuda">
         Se envían cliente, equipos, fechas, municipio, dirección y notas de entrega al área operativa.

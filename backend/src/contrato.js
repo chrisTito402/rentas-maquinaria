@@ -4,7 +4,7 @@
 // Usa las mismas piezas que el PDF de la cotización (pdf-cotizacion.js).
 import { dinero } from '../../compartido/formato.js';
 import {
-  COLOR, MARGEN, texto, diaLargo, membrete, bloqueCliente, tablaEquipos, totales, asegurarEspacio, generarPdf,
+  COLOR, MARGEN, texto, diaLargo, membrete, tablaEquipos, totales, asegurarEspacio, generarPdf,
 } from './pdf-cotizacion.js';
 
 // COT-0048 -> CTR-0048
@@ -21,23 +21,67 @@ export function clausulas(cotizacion) {
   ];
 }
 
-function dibujar(doc, cotizacion, logoPng, hoy) {
+function camposParte(parte) {
+  return [
+    ['Nombre o razón social', parte.nombreFiscal],
+    ['RFC', parte.rfc],
+    ['Domicilio para el contrato', parte.domicilio],
+    ['Quien firma', parte.firmante],
+  ];
+}
+
+function alturaTarjeta(doc, parte, ancho) {
+  doc.font('Helvetica').fontSize(9);
+  return 47 + camposParte(parte).reduce(
+    (alto, [, valor]) => alto + 14 + doc.heightOfString(texto(valor), { width: ancho - 26, lineGap: 2 }) + 6, 0,
+  );
+}
+
+function tarjetaParte(doc, rotulo, parte, x, y, ancho, alto) {
+  doc.roundedRect(x, y, ancho, alto, 9).fill(COLOR.fondo);
+  doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR.naranja)
+    .text(rotulo, x + 13, y + 13, { width: ancho - 26 });
+  let actual = y + 37;
+  for (const [etiqueta, valor] of camposParte(parte)) {
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(COLOR.tenue)
+      .text(etiqueta.toUpperCase(), x + 13, actual, { width: ancho - 26 });
+    actual += 14;
+    doc.font('Helvetica').fontSize(9).fillColor(COLOR.tinta)
+      .text(texto(valor), x + 13, actual, { width: ancho - 26, lineGap: 2 });
+    actual += doc.heightOfString(texto(valor), { width: ancho - 26, lineGap: 2 }) + 6;
+  }
+}
+
+function dibujar(doc, cotizacion, partes, logoPng, hoy) {
   const folio = folioContrato(cotizacion.folio);
   const titulo = `Contrato ${folio}`;
   const cliente = cotizacion.cliente;
-  const arrendatario = cliente.empresa ? `${cliente.empresa} (representada por ${cliente.nombre})` : cliente.nombre;
+  const ancho = 249;
 
   membrete(doc, logoPng, 'CONTRATO DE RENTA', folio);
   doc.font('Helvetica-Bold').fontSize(20).fillColor(COLOR.tinta)
     .text('Contrato de renta de maquinaria', MARGEN, 119, { width: 511 });
   doc.font('Helvetica').fontSize(10).fillColor(COLOR.secundario)
-    .text(`Cotización ${texto(cotizacion.folio)} · Aceptada el ${diaLargo(cotizacion.respondidaEn ?? cotizacion.creadaEn)} · Firmado en Cd. Obregón, Sonora, el ${diaLargo(hoy)}`,
+    .text(`Cotización ${texto(cotizacion.folio)} · Aceptada por el cliente · Emitido para firma el ${diaLargo(hoy)}`,
       MARGEN, 150, { width: 511 });
   doc.font('Helvetica').fontSize(10).fillColor(COLOR.tinta)
-    .text(`Lo celebran Renta de Maquinaria, de Cd. Obregón, Sonora (el ARRENDADOR), y ${arrendatario} (el ARRENDATARIO).`,
+    .text(`Lo celebran ${partes.arrendadora.nombreFiscal} (el ARRENDADOR) y ${partes.cliente.nombreFiscal} (el ARRENDATARIO).`,
       MARGEN, doc.y + 10, { width: 511, lineGap: 2 });
 
-  let y = bloqueCliente(doc, cliente, doc.y + 12, 'DATOS DEL ARRENDATARIO');
+  const alto = Math.max(alturaTarjeta(doc, partes.arrendadora, ancho), alturaTarjeta(doc, partes.cliente, ancho));
+  let y = asegurarEspacio(doc, doc.y + 14, alto, titulo);
+  tarjetaParte(doc, 'ARRENDADOR', partes.arrendadora, MARGEN, y, ancho, alto);
+  tarjetaParte(doc, 'ARRENDATARIO', partes.cliente, MARGEN + 262, y, ancho, alto);
+  y += alto + 12;
+  const destino = [
+    cliente.direccion, cliente.colonia && `Col. ${cliente.colonia}`,
+    `${cliente.municipio}, Sonora`, cliente.codigoPostal && `C.P. ${cliente.codigoPostal}`,
+  ].filter(Boolean).join(' · ');
+  doc.font('Helvetica').fontSize(9);
+  y = asegurarEspacio(doc, y, doc.heightOfString(destino, { width: 511 }) + 42, titulo);
+  doc.font('Helvetica-Bold').fillColor(COLOR.secundario).text('LUGAR DE ENTREGA DEL EQUIPO', MARGEN, y, { width: 511 });
+  doc.font('Helvetica').fillColor(COLOR.tinta).text(destino, MARGEN, y + 15, { width: 511 });
+  y = doc.y + 4;
   y = tablaEquipos(doc, y + 24, cotizacion.lineas, titulo, 'EQUIPOS EN RENTA');
   y = totales(doc, y, cotizacion, titulo);
 
@@ -54,17 +98,22 @@ function dibujar(doc, cotizacion, logoPng, hoy) {
     y += alto;
   });
 
-  y = asegurarEspacio(doc, y + 40, 70, titulo);
-  for (const [x, quien, nombre] of [[MARGEN, 'EL ARRENDADOR', 'Renta de Maquinaria'], [318, 'EL ARRENDATARIO', cliente.nombre]]) {
-    doc.moveTo(x, y + 36).lineTo(x + 235, y + 36).strokeColor(COLOR.tinta).stroke();
-    doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR.tinta).text(quien, x, y + 44, { width: 235, align: 'center' });
-    doc.font('Helvetica').fontSize(9).fillColor(COLOR.secundario).text(`Nombre y firma · ${texto(nombre)}`, x, y + 57, { width: 235, align: 'center' });
+  y = asegurarEspacio(doc, y + 35, 106, titulo);
+  doc.font('Helvetica').fontSize(9).fillColor(COLOR.secundario)
+    .text('Lugar y fecha de firma: ______________________________________________', MARGEN, y, { width: 511 });
+  for (const [x, quien, parte] of [
+    [MARGEN, 'EL ARRENDADOR', partes.arrendadora], [318, 'EL ARRENDATARIO', partes.cliente],
+  ]) {
+    doc.moveTo(x, y + 48).lineTo(x + 235, y + 48).strokeColor(COLOR.tinta).stroke();
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR.tinta).text(quien, x, y + 55, { width: 235, align: 'center' });
+    doc.font('Helvetica').fontSize(9).fillColor(COLOR.secundario)
+      .text(`${parte.firmante}\n${parte.nombreFiscal}`, x, y + 69, { width: 235, align: 'center' });
   }
 }
 
-export function generarContrato(cotizacion, hoy = new Date()) {
+export function generarContrato(cotizacion, partes, hoy = new Date()) {
   return generarPdf(
-    { Title: `Contrato ${folioContrato(cotizacion.folio)}`, Subject: 'Contrato de renta de maquinaria' },
-    (doc, logoPng) => dibujar(doc, cotizacion, logoPng, hoy),
+    { Title: `Contrato ${folioContrato(cotizacion.folio)}`, Subject: 'Contrato de renta de maquinaria para firma' },
+    (doc, logoPng) => dibujar(doc, cotizacion, partes, logoPng, hoy),
   );
 }

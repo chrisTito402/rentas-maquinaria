@@ -32,3 +32,12 @@
 /* HU-09 (Chris): enlace «Editar» bajo el folio y botón en el detalle */
 .tabla-f__folio small .tabla-f__editar { font-size: 12px; font-weight: 700; color: var(--f-accion); }
 .detalle-editar { width: 100%; justify-content: center; }
+
+/* HU-15b: motivo obligatorio y confirmación antes de rechazar */
+.rechazar-cotizacion { display: grid; gap: 12px; padding: 18px; }
+.rechazar-cotizacion h3, .rechazar-cotizacion p { margin: 0; }
+.rechazar-cotizacion .f-campo { min-width: 0; }
+.rechazar-cotizacion textarea { width: 100%; min-width: 0; resize: vertical; }
+.rechazar-cotizacion__acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.detalle-rechazo { margin: 0 0 16px; }
+.detalle-rechazo p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

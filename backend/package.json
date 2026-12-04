@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node --watch src/servidor.js",
     "start": "node src/servidor.js",
-    "test": "node --test ../tests/render.test.mjs ../tests/cotizaciones.test.mjs ../tests/catalogo.test.mjs ../tests/auth.test.mjs ../tests/pdf.test.mjs",
+    "test": "node --test ../tests/render.test.mjs ../tests/cotizaciones.test.mjs ../tests/catalogo.test.mjs ../tests/auth.test.mjs ../tests/pdf.test.mjs ../tests/contrato-datos.test.mjs",
     "auth:crear-usuario": "node scripts/crear-usuario.js",
     "db:crear": "node scripts/crear-db.js",
     "cp:cargar": "node scripts/cargar-cp.js",

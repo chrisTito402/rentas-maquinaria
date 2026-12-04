@@ -6,8 +6,9 @@ import { query, pool } from '../backend/src/db.js';
 import { listarEquipos } from '../backend/src/catalogo.js';
 import { rangosOcupados } from '../backend/src/rutas/ocupadas.rutas.js';
 import { cotizacionesAprobadas } from '../backend/src/reservaciones.js';
+import { crearApartado } from '../backend/src/operacion.js';
 import { validarYCalcular, actualizarCotizacion } from '../backend/src/cotizacion.js';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { cifrarUsuario, indiceUsuario, hashContrasena } from '../backend/src/auth/credenciales.js';
 import { hashToken, nombreCookie } from '../backend/src/auth/sesion.js';
@@ -174,6 +175,8 @@ test('HU-14a y HU-15a · se guarda Pendiente con folio y solo una Pendiente se a
 
 // HU-13b · Costo de envío por zona
 const borrarCotizacion = async (id) => {
+  await query('DELETE FROM contratos_firmados WHERE cotizacion_id = $1', [id]);
+  await query('DELETE FROM contratos_datos WHERE cotizacion_id = $1', [id]);
   const { rows } = await query('DELETE FROM cotizaciones WHERE id = $1 RETURNING cliente_id', [id]);
   if (rows.length) await query('DELETE FROM clientes WHERE id = $1', [rows[0].cliente_id]);
 };
@@ -334,8 +337,59 @@ test('Roles · el auxiliar no puede aprobar (403) y la cotización sigue Pendien
   assert.equal(sesion.usuario.rol, 'auxiliar');
   assert.equal((await comoAuxiliar('GET', '/api/cotizaciones')).status, 200);          // sí puede consultar
   assert.equal((await comoAuxiliar('PATCH', `/api/cotizaciones/${creada.datos.id}/aprobar`)).status, 403);
+  assert.equal((await comoAuxiliar('POST', `/api/cotizaciones/${creada.datos.id}/rechazar`)).status, 403);
   const { rows } = await query('SELECT estado FROM cotizaciones WHERE id = $1', [creada.datos.id]);
   assert.equal(rows[0].estado, 'Pendiente');
+});
+
+test('HU-15b · rechazo requiere sesión, id válido y motivo no vacío', async (t) => {
+  const ruta = '/api/cotizaciones/1/rechazar';
+  const sinSesion = await fetch(origen + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ motivo: 'No procede' }) });
+  assert.equal(sinSesion.status, 401);
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  assert.equal((await pedir('POST', '/api/cotizaciones/abc/rechazar', { motivo: 'No procede' })).status, 404);
+  assert.equal((await pedir('POST', '/api/cotizaciones/999999/rechazar', { motivo: 'No procede' })).status, 404);
+  const creada = await pedir('POST', '/api/cotizaciones/web', solicitud);
+  t.after(() => borrarCotizacion(creada.datos.id));
+  const suRuta = `/api/cotizaciones/${creada.datos.id}/rechazar`;
+  for (const motivo of ['', '  ', 'x'.repeat(501), 123]) {
+    const respuesta = await pedir('POST', suRuta, { motivo });
+    assert.equal(respuesta.status, 400);
+  }
+  assert.equal((await pedir('GET', `/api/cotizaciones/${creada.datos.id}`)).datos.estado, 'Pendiente');
+});
+
+test('HU-15b · rechazar conserva el motivo y no permite aprobar ni rechazar dos veces', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const creada = await pedir('POST', '/api/cotizaciones/web', solicitud);
+  t.after(() => borrarCotizacion(creada.datos.id));
+  const ruta = `/api/cotizaciones/${creada.datos.id}`;
+  const respuesta = await pedir('POST', `${ruta}/rechazar`, { motivo: '  El equipo solicitado requiere revisión.  ' });
+  assert.equal(respuesta.status, 200);
+  assert.equal(respuesta.datos.estado, 'Rechazada');
+  assert.equal(respuesta.datos.folio, creada.datos.folio);
+  assert.equal(respuesta.datos.motivoRechazo, 'El equipo solicitado requiere revisión.');
+  const { datos: detalle } = await pedir('GET', ruta);
+  assert.equal(detalle.motivoRechazo, respuesta.datos.motivoRechazo);
+  assert.equal(detalle.estado, 'Rechazada');
+  assert.equal((await pedir('POST', `${ruta}/rechazar`, { motivo: 'Otro motivo' })).status, 409);
+  assert.equal((await pedir('PATCH', `${ruta}/aprobar`)).status, 409);
+  const { datos: lista } = await pedir('GET', '/api/cotizaciones?estado=Rechazada');
+  assert.ok(lista.some((c) => c.id === creada.datos.id));
+});
+
+test('HU-15b · no se rechaza una cotización Aprobada ni una vencida', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const creada = await pedir('POST', '/api/cotizaciones/web', solicitud);
+  t.after(() => borrarCotizacion(creada.datos.id));
+  const ruta = `/api/cotizaciones/${creada.datos.id}/rechazar`;
+  assert.equal((await pedir('PATCH', `/api/cotizaciones/${creada.datos.id}/aprobar`)).status, 200);
+  assert.equal((await pedir('POST', ruta, { motivo: 'Ya no procede' })).status, 409);
+  const vencida = await pedir('POST', '/api/cotizaciones/web', solicitud);
+  t.after(() => borrarCotizacion(vencida.datos.id));
+  await query("UPDATE cotizaciones SET creada_en = NOW() - INTERVAL '20 days' WHERE id = $1", [vencida.datos.id]);
+  assert.equal((await pedir('POST', `/api/cotizaciones/${vencida.datos.id}/rechazar`, { motivo: 'Ya venció' })).status, 409);
+  assert.equal((await pedir('GET', `/api/cotizaciones/${vencida.datos.id}`)).datos.estado, 'Vencida');
 });
 
 // A4 · Código postal (con el catálogo cargado con npm run cp:cargar)
@@ -690,11 +744,24 @@ const aceptadaEn = async (t, fechaInicio, fechaFin) => {
 };
 const enviar = (id, cuerpo = {}) => pedir('POST', `/api/cotizaciones/${id}/operativa`, cuerpo);
 const porAsignar = async (id) => (await cotizacionesAprobadas({ query }, id))[0];
+// Simula la copia ya custodiada por HU-11; la ruta de subida y su PDF se prueban por separado.
+const copiaFirmadaDePrueba = async (id) => {
+  const archivo = Buffer.from('%PDF-1.4\n%Solo fixture de prueba\nstartxref\n0\n%%EOF');
+  await query('INSERT INTO contratos_firmados (cotizacion_id, archivo, sha256, usuario_id) VALUES ($1, $2, $3, $4)',
+    [id, archivo, createHash('sha256').update(archivo).digest('hex'), cuentaId]);
+};
 
-test('HU-12 · una Aceptada enviada llega a Operación con sus notas de entrega', async (t) => {
+test('HU-12 · solo una Aceptada con copia firmada llega a Operación con sus notas', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
   const cotizacion = await aceptadaEn(t, '2027-07-01', '2027-07-03');
-  assert.equal(await porAsignar(cotizacion.id), undefined);   // aceptada pero sin enviar: Operación no la ve
+  assert.equal(await porAsignar(cotizacion.id), undefined);
+  const sinFirma = await enviar(cotizacion.id);
+  assert.equal(sinFirma.status, 409);
+  assert.match(sinFirma.datos.error, /copia firmada/);
+  await assert.rejects(crearApartado(cotizacion.id, []), { status: 409 });
+  await assert.rejects(crearApartado(999999, []), { status: 404 });
+  await copiaFirmadaDePrueba(cotizacion.id);
+  assert.equal(await porAsignar(cotizacion.id), undefined); // firmada pero aún no enviada
 
   const { status, datos } = await enviar(cotizacion.id, { notasEntrega: '  Entrar por la puerta 3  ' });
   assert.equal(status, 200);
@@ -721,11 +788,14 @@ test('HU-12 · sin notas también se envía; solo Aceptadas, notas inválidas 40
   const comoAprobada = await enviar(aprobada.id);
   assert.equal(comoAprobada.status, 409);
   assert.match(comoAprobada.datos.error, /aceptó/);
+  assert.equal(await porAsignar(aprobada.id), undefined);
+  await assert.rejects(crearApartado(aprobada.id, []), { status: 409 });
 
   const cotizacion = await aceptadaEn(t, '2027-07-09', '2027-07-11');
   assert.equal((await enviar(cotizacion.id, { notasEntrega: 12 })).status, 400);
   assert.equal((await enviar(cotizacion.id, { notasEntrega: 'x'.repeat(501) })).status, 400);
   assert.equal((await enviar(999999)).status, 404);
+  await copiaFirmadaDePrueba(cotizacion.id);
   const { status, datos } = await enviar(cotizacion.id);
   assert.equal(status, 200);
   assert.equal(datos.notasEntrega, null);
@@ -736,6 +806,7 @@ test('HU-12 · si Operación ya había asignado unidades, las notas llegan a esa
   const cotizacion = await aprobadaEn(t, '2027-07-13', '2027-07-15');
   const unidad = await unidadAsignada(t, cotizacion.id);
   assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
+  await copiaFirmadaDePrueba(cotizacion.id);
   assert.equal((await enviar(cotizacion.id, { notasEntrega: 'Se requiere operador certificado' })).status, 200);
   const { rows: [renta] } = await query('SELECT datos FROM operacion_rentas WHERE id = $1', [unidad]);
   assert.equal(renta.datos.deliveryNotes, 'Se requiere operador certificado');
@@ -785,6 +856,28 @@ test('HU-11 · solo una Aceptada genera su contrato en PDF', async (t) => {
   assert.match((await comoAprobada.json()).error, /aceptó/);
 
   assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
+  const sinDatos = await descargar(ruta);
+  assert.equal(sinDatos.status, 409);
+  assert.match((await sinDatos.json()).error, /datos/i);
+  const anteriores = [
+    'CONTRATO_ARRENDADORA_NOMBRE', 'CONTRATO_ARRENDADORA_RFC',
+    'CONTRATO_ARRENDADORA_DOMICILIO', 'CONTRATO_ARRENDADORA_FIRMANTE',
+  ].map((clave) => [clave, process.env[clave]]);
+  process.env.CONTRATO_ARRENDADORA_NOMBRE = 'Arrendadora Escolar';
+  process.env.CONTRATO_ARRENDADORA_RFC = 'AES010101AB1';
+  process.env.CONTRATO_ARRENDADORA_DOMICILIO = 'Calle Ejemplo 100, Cajeme';
+  process.env.CONTRATO_ARRENDADORA_FIRMANTE = 'Representante Escolar';
+  t.after(() => {
+    for (const [clave, valor] of anteriores) {
+      if (valor === undefined) delete process.env[clave];
+      else process.env[clave] = valor;
+    }
+  });
+  const guardada = await pedir('PATCH', `${ruta}/datos`, {
+    nombreFiscal: 'Cliente Escolar', rfc: 'CES010101AB1',
+    domicilio: 'Calle Ejemplo 200, Cajeme', firmante: 'Cliente de Prueba',
+  });
+  assert.equal(guardada.status, 200);
   const respuesta = await descargar(ruta);
   assert.equal(respuesta.status, 200);
   assert.match(respuesta.headers.get('content-type'), /application\/pdf/);

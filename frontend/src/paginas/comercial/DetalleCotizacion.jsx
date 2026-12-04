@@ -1,11 +1,12 @@
 // Dueños: Katia · HU-10 Consultar cotizaciones (KAN-19) · Héctor · HU-15a Aprobar cotización (KAN-15)
 // Diseño: frames «2 · Detalle de solicitud», «3a · Confirmación: aprobada» y «3c · Aprobada: PDF y respuesta del cliente».
-// Katia · HU-08: respuesta del cliente (RespuestaCliente). Rechazar con motivo es HU-15b; el PDF es HU-07.
+// Katia · HU-08: respuesta del cliente (RespuestaCliente). HU-15b: rechazo con motivo; PDF HU-07.
 // Katia · HU-12: frame «3d · Aceptada: enviar a operativa» (EnviarOperativa).
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../../api.js';
 import BotonAprobar from '../../componentes/BotonAprobar.jsx';
+import BotonRechazar from '../../componentes/BotonRechazar.jsx';
 import { useSesion } from '../../auth/Sesion.jsx';
 import IconoCheck from '../../componentes/IconoCheck.jsx';
 import { EstadoCotizacion } from './Cotizaciones.jsx';
@@ -33,15 +34,17 @@ export default function DetalleCotizacion() {
   const [falloSeguimiento, setFalloSeguimiento] = useState(false);
   const [intento, setIntento] = useState(0);
   const [avisoRespuesta, setAvisoRespuesta] = useState('');
+  const [contratoFirmado, setContratoFirmado] = useState(false);
 
   useEffect(() => {
     let vigente = true;
     setCot(null); setError(''); setAprobadaAhora(false); setAvisoRespuesta('');
+    setContratoFirmado(false);
     api.get(`/cotizaciones/${id}`).then((c) => { if (vigente) setCot(c); }).catch((e) => { if (vigente) setError(e.message); });
     return () => { vigente = false; };
   }, [id]);
   // Ya aprobada (o aceptada y enviada, HU-12): consulta en Operación si sus unidades ya se asignaron.
-  const enOperacion = cot?.estado === 'Aprobada' || (cot?.estado === 'Aceptada' && Boolean(cot?.enviadaOperativaEn));
+  const enOperacion = cot?.estado === 'Aceptada' && Boolean(cot?.enviadaOperativaEn);
   useEffect(() => {
     let vigente = true;
     setSeguimiento(null); setFalloSeguimiento(false);
@@ -72,7 +75,7 @@ export default function DetalleCotizacion() {
   function alResponder(r) {
     setCot((actual) => ({ ...actual, estado: r.estado, respondidaEn: r.respondidaEn }));
     setAvisoRespuesta({
-      Aceptada: `Listo: el cliente aceptó la cotización ${r.folio}. Sus equipos siguen apartados; ahora envíala a operativa.`,
+      Aceptada: `Listo: el cliente aceptó la cotización ${r.folio}. Completa el contrato y adjunta su copia firmada antes de enviarla a operativa.`,
       'No aceptada': `La cotización ${r.folio} quedó como No aceptada y las fechas de sus equipos quedaron libres.`,
       Cambios: `La cotización ${r.folio} regresó a Pendiente y sus fechas quedaron libres. Edítala con lo que pidió el cliente y apruébala de nuevo.`,
     }[r.respuesta]);
@@ -94,9 +97,9 @@ export default function DetalleCotizacion() {
         <p>La cotización {cot.folio} quedó aprobada y su estado ya se actualizó en la lista.</p>
         <p className="f-alerta f-alerta--exito">Contacta al cliente por WhatsApp al {c.telefono} para darle seguimiento.</p>
         {puedeDescargarPdf && <AccionesCotizacionPdf cotizacion={cot} />}
-        <p>El siguiente paso es elegir las unidades físicas en Operación; todavía no se ha entregado ningún equipo.</p>
+        <p>El siguiente paso es registrar qué respondió el cliente. Si acepta, prepara el contrato y adjunta la copia firmada antes de enviar la cotización a Operación.</p>
         <div className="confirmacion__acciones">
-          <Link className="f-btn f-btn--primario" to={`/comercial/operacion/por-asignar?cotizacion=${cot.id}`}>Continuar a asignación →</Link>
+          <button className="f-btn f-btn--primario" type="button" onClick={() => setAprobadaAhora(false)}>Registrar respuesta del cliente →</button>
           <Link className="f-btn f-btn--secundario" to="/comercial/cotizaciones">Volver a cotizaciones</Link>
         </div>
       </section>
@@ -129,6 +132,17 @@ export default function DetalleCotizacion() {
         </p>
       )}
       {avisoRespuesta && <p className="f-alerta f-alerta--exito" role="status" style={{ marginBottom: 16 }}>{avisoRespuesta}</p>}
+      {cot.estado === 'Rechazada' && cot.motivoRechazo && (
+        <section className="f-alerta detalle-rechazo" aria-label="Motivo de rechazo">
+          <strong>Cotización rechazada</strong>
+          <p>Motivo: {cot.motivoRechazo}</p>
+        </section>
+      )}
+      {cot.estado === 'Aprobada' && (
+        <p className="f-alerta" role="status" style={{ marginBottom: 16 }}>
+          Esperando respuesta del cliente. Si acepta, registra su respuesta y prepara el contrato antes de enviarlo a Operación.
+        </p>
+      )}
 
       {/* A1: a los 15 días naturales el sistema la pasa a Vencida y libera sus fechas */}
       {cot.estado === 'Vencida' && (
@@ -225,17 +239,21 @@ export default function DetalleCotizacion() {
           {cot.estado === 'Pendiente' && usuario?.rol === 'admin' && (
             <div className="detalle-acciones">
               <BotonAprobar key={cot.id} cotizacion={cot} onAprobada={(r) => { setCot((actual) => ({ ...actual, estado: r.estado, aprobadaEn: r.aprobadaEn })); setAprobadaAhora(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+              <BotonRechazar key={`rechazar-${cot.id}`} cotizacion={cot} onRechazada={(r) => {
+                setCot((actual) => ({ ...actual, estado: r.estado, motivoRechazo: r.motivoRechazo }));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }} />
             </div>
           )}
           {cot.estado === 'Pendiente' && usuario?.rol !== 'admin' && (
             <p className="f-alerta detalle-solo-admin">Solo el administrador puede aprobar esta cotización.</p>
           )}
           {cot.estado === 'Aprobada' && puedeDescargarPdf && <AccionesCotizacionPdf cotizacion={cot} />}
-          {puedeDescargarPdf && <EnviarOperativa key={`operativa-${cot.id}`} cotizacion={cot} onEnviada={alEnviar} />}
-          {/* Frame 3d: la Aceptada también descarga su PDF, debajo de «Enviar a operativa» */}
+          {/* La Aceptada también descarga su cotización PDF. */}
           {cot.estado === 'Aceptada' && puedeDescargarPdf && <AccionesCotizacionPdf cotizacion={cot} />}
           {/* HU-11: contrato de la renta aceptada */}
-          {puedeDescargarPdf && <GenerarContrato cotizacion={cot} />}
+          {puedeDescargarPdf && <GenerarContrato cotizacion={cot} onFirmado={setContratoFirmado} />}
+          {puedeDescargarPdf && <EnviarOperativa key={`operativa-${cot.id}`} cotizacion={cot} contratoFirmado={contratoFirmado} onEnviada={alEnviar} />}
         </div>
       </div>
     </>

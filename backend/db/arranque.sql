@@ -84,6 +84,24 @@ CREATE TABLE IF NOT EXISTS codigos_postales (
 );
 CREATE INDEX IF NOT EXISTS codigos_postales_cp ON codigos_postales (codigo_postal);
 
+-- Contrato comercial: datos confirmados para esta cotización y copia firmada privada.
+-- No se borran en cascada si alguien intenta eliminar la cotización.
+CREATE TABLE IF NOT EXISTS contratos_datos (
+  cotizacion_id    INT PRIMARY KEY REFERENCES cotizaciones(id),
+  nombre_fiscal    VARCHAR(150) NOT NULL,
+  rfc              VARCHAR(13) NOT NULL,
+  domicilio        VARCHAR(250) NOT NULL,
+  firmante         VARCHAR(150) NOT NULL,
+  actualizado_en   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS contratos_firmados (
+  cotizacion_id    INT PRIMARY KEY REFERENCES cotizaciones(id),
+  archivo          BYTEA NOT NULL,
+  sha256           CHAR(64) NOT NULL,
+  usuario_id       INT NOT NULL,
+  registrado_en    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- HU-01b: solo sustituye las ilustraciones originales de la demo.
 -- No altera las fotos ni la disponibilidad que alguien actualice después.
 UPDATE equipos AS e
