@@ -1,6 +1,7 @@
 // Dueños: Katia · HU-10 Consultar cotizaciones (KAN-19) · Héctor · HU-15a Aprobar cotización (KAN-15)
 // Diseño: frames «2 · Detalle de solicitud», «3a · Confirmación: aprobada» y «3c · Aprobada: PDF y respuesta del cliente».
 // Katia · HU-08: respuesta del cliente (RespuestaCliente). Rechazar con motivo es HU-15b; el PDF es HU-07.
+// Katia · HU-12: frame «3d · Aceptada: enviar a operativa» (EnviarOperativa).
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api.js';
@@ -10,6 +11,7 @@ import IconoCheck from '../../componentes/IconoCheck.jsx';
 import { EstadoCotizacion } from './Cotizaciones.jsx';
 import AccionesCotizacionPdf from '../../componentes/AccionesCotizacionPdf.jsx';
 import RespuestaCliente from '../../componentes/RespuestaCliente.jsx';
+import EnviarOperativa, { NotasOperativa } from '../../componentes/EnviarOperativa.jsx';
 import { cargarOperacion } from '../../servicios/operacion.js';
 import { etapaRenta } from '../../logica/flujo.js';
 import { dinero } from '@compartido/formato.js';
@@ -35,15 +37,16 @@ export default function DetalleCotizacion() {
     api.get(`/cotizaciones/${id}`).then((c) => { if (vigente) setCot(c); }).catch((e) => { if (vigente) setError(e.message); });
     return () => { vigente = false; };
   }, [id]);
-  // Ya aprobada: consulta en Operación si sus unidades ya se asignaron.
+  // Ya aprobada (o aceptada y enviada, HU-12): consulta en Operación si sus unidades ya se asignaron.
+  const enOperacion = cot?.estado === 'Aprobada' || (cot?.estado === 'Aceptada' && Boolean(cot?.enviadaOperativaEn));
   useEffect(() => {
     let vigente = true;
     setSeguimiento(null); setFalloSeguimiento(false);
-    if (cot?.estado === 'Aprobada') cargarOperacion()
+    if (enOperacion) cargarOperacion()
       .then((data) => { if (vigente) setSeguimiento(data.rentals.filter((r) => String(r.cotizacionId) === id)); })
       .catch(() => { if (vigente) setFalloSeguimiento(true); });
     return () => { vigente = false; };
-  }, [cot?.estado, id, intento]);
+  }, [enOperacion, id, intento]);
 
   if (error) return (
     <div className="f-tarjeta confirmacion">
@@ -63,10 +66,17 @@ export default function DetalleCotizacion() {
   function alResponder(r) {
     setCot((actual) => ({ ...actual, estado: r.estado, respondidaEn: r.respondidaEn }));
     setAvisoRespuesta({
-      Aceptada: `Listo: el cliente aceptó la cotización ${r.folio}. Sus equipos siguen apartados.`,
+      Aceptada: `Listo: el cliente aceptó la cotización ${r.folio}. Sus equipos siguen apartados; ahora envíala a operativa.`,
       'No aceptada': `La cotización ${r.folio} quedó como No aceptada y las fechas de sus equipos quedaron libres.`,
       Cambios: `La cotización ${r.folio} regresó a Pendiente y sus fechas quedaron libres. Edítala con lo que pidió el cliente y apruébala de nuevo.`,
     }[r.respuesta]);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // HU-12: al enviarla, Operación ya la ve en «Por asignar».
+  function alEnviar(r) {
+    setCot((actual) => ({ ...actual, enviadaOperativaEn: r.enviadaEn, notasEntrega: r.notasEntrega }));
+    setAvisoRespuesta(`Listo: la cotización ${r.folio} se envió a operativa. Ya aparece en Por asignar para que elijan las unidades.`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -102,6 +112,7 @@ export default function DetalleCotizacion() {
           <p>Recibida el {recibida(cot.creadaEn)} desde {cot.origen === 'Web' ? 'el formulario web' : 'el panel'}
             {['Pendiente', 'Aprobada'].includes(cot.estado) && ` · Válida hasta el ${fechaVigencia(inicioVigencia)}`}
             {cot.estado === 'Aceptada' && cot.respondidaEn && ` · Aceptada por el cliente el ${recibida(cot.respondidaEn)}`}
+            {cot.estado === 'Aceptada' && cot.enviadaOperativaEn && ` · Enviada a operativa el ${recibida(cot.enviadaOperativaEn)}`}
             {cot.estado === 'No aceptada' && cot.respondidaEn && ` · El cliente no la aceptó (${recibida(cot.respondidaEn)})`}</p>
         </div>
       </header>
@@ -116,7 +127,7 @@ export default function DetalleCotizacion() {
         </p>
       )}
 
-      {cot.estado === 'Aprobada' && (
+      {enOperacion && (
         <section className="f-tarjeta detalle-bloque seguimiento" role="status" aria-labelledby="titulo-seguimiento">
           <h2 className="detalle-bloque__titulo" id="titulo-seguimiento">Seguimiento en Operación</h2>
           {falloSeguimiento ? (
@@ -180,6 +191,8 @@ export default function DetalleCotizacion() {
 
           {/* HU-08: el administrador y el auxiliar registran lo que respondió el cliente */}
           {puedeDescargarPdf && <RespuestaCliente key={cot.id} cotizacion={cot} onRespondida={alResponder} />}
+          {/* HU-12: notas para quien entrega el equipo */}
+          {puedeDescargarPdf && <NotasOperativa key={`notas-${cot.id}`} cotizacion={cot} />}
         </div>
 
         <div className="detalle__columna">
@@ -203,6 +216,7 @@ export default function DetalleCotizacion() {
             <p className="f-alerta detalle-solo-admin">Solo el administrador puede aprobar esta cotización.</p>
           )}
           {cot.estado === 'Aprobada' && puedeDescargarPdf && <AccionesCotizacionPdf cotizacion={cot} />}
+          {puedeDescargarPdf && <EnviarOperativa key={`operativa-${cot.id}`} cotizacion={cot} onEnviada={alEnviar} />}
         </div>
       </div>
     </>

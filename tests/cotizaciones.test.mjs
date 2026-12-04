@@ -5,6 +5,7 @@ import { app } from '../backend/src/app.js';
 import { query, pool } from '../backend/src/db.js';
 import { listarEquipos } from '../backend/src/catalogo.js';
 import { rangosOcupados } from '../backend/src/rutas/ocupadas.rutas.js';
+import { cotizacionesAprobadas } from '../backend/src/reservaciones.js';
 import { validarYCalcular, actualizarCotizacion } from '../backend/src/cotizacion.js';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -546,4 +547,70 @@ test('HU-08 · una Aceptada no vence y una que regresó por cambios cuenta 15 d�
   assert.equal(await estadoDe(cambios.id), 'Pendiente');
   await query("UPDATE cotizaciones SET respondida_en = NOW() - INTERVAL '15 days' WHERE id = $1", [cambios.id]);
   assert.equal(await estadoDe(cambios.id), 'Vencida');
+});
+
+// HU-12 · Enviar rentas aceptadas a operativa
+const aceptadaEn = async (t, fechaInicio, fechaFin) => {
+  const cotizacion = await aprobadaEn(t, fechaInicio, fechaFin);
+  assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
+  return cotizacion;
+};
+const enviar = (id, cuerpo = {}) => pedir('POST', `/api/cotizaciones/${id}/operativa`, cuerpo);
+const porAsignar = async (id) => (await cotizacionesAprobadas({ query }, id))[0];
+
+test('HU-12 · una Aceptada enviada llega a Operación con sus notas de entrega', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await aceptadaEn(t, '2027-07-01', '2027-07-03');
+  assert.equal(await porAsignar(cotizacion.id), undefined);   // aceptada pero sin enviar: Operación no la ve
+
+  const { status, datos } = await enviar(cotizacion.id, { notasEntrega: '  Entrar por la puerta 3  ' });
+  assert.equal(status, 200);
+  assert.ok(datos.enviadaEn);
+  assert.equal(datos.notasEntrega, 'Entrar por la puerta 3');
+
+  const detalle = (await pedir('GET', `/api/cotizaciones/${cotizacion.id}`)).datos;
+  assert.equal(detalle.estado, 'Aceptada');
+  assert.ok(detalle.enviadaOperativaEn);
+  assert.equal(detalle.notasEntrega, 'Entrar por la puerta 3');
+  const enOperacion = await porAsignar(cotizacion.id);
+  assert.equal(enOperacion.folio, cotizacion.folio);
+  assert.equal(enOperacion.notasEntrega, 'Entrar por la puerta 3');
+  assert.ok(await apartada(cotizacion.folio));
+
+  const otraVez = await enviar(cotizacion.id);
+  assert.equal(otraVez.status, 409);
+  assert.match(otraVez.datos.error, /ya se envió/);
+});
+
+test('HU-12 · sin notas también se envía; solo Aceptadas, notas inválidas 400 y id que no existe 404', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const aprobada = await aprobadaEn(t, '2027-07-05', '2027-07-07');
+  const comoAprobada = await enviar(aprobada.id);
+  assert.equal(comoAprobada.status, 409);
+  assert.match(comoAprobada.datos.error, /aceptó/);
+
+  const cotizacion = await aceptadaEn(t, '2027-07-09', '2027-07-11');
+  assert.equal((await enviar(cotizacion.id, { notasEntrega: 12 })).status, 400);
+  assert.equal((await enviar(cotizacion.id, { notasEntrega: 'x'.repeat(501) })).status, 400);
+  assert.equal((await enviar(999999)).status, 404);
+  const { status, datos } = await enviar(cotizacion.id);
+  assert.equal(status, 200);
+  assert.equal(datos.notasEntrega, null);
+});
+
+test('HU-12 · si Operación ya había asignado unidades, las notas llegan a esas rentas', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const cotizacion = await aprobadaEn(t, '2027-07-13', '2027-07-15');
+  const unidad = 'PRUEBA-HU12-' + randomBytes(4).toString('hex');
+  await query('INSERT INTO operacion_equipos (id, datos) VALUES ($1, $2)', [unidad, { id: unidad, state: 'apartado' }]);
+  await query('INSERT INTO operacion_rentas (id, equipo_id, datos) VALUES ($1, $1, $2)',
+    [unidad, { id: unidad, unit: unidad, cotizacionId: cotizacion.id, status: 'apartado' }]);
+  t.after(async () => {
+    await query('DELETE FROM operacion_rentas WHERE id = $1', [unidad]);
+    await query('DELETE FROM operacion_equipos WHERE id = $1', [unidad]);
+  });
+  assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
+  assert.equal((await enviar(cotizacion.id, { notasEntrega: 'Se requiere operador certificado' })).status, 200);
+  const { rows: [renta] } = await query('SELECT datos FROM operacion_rentas WHERE id = $1', [unidad]);
+  assert.equal(renta.datos.deliveryNotes, 'Se requiere operador certificado');
 });
