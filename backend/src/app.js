@@ -15,6 +15,7 @@ import rechazo from './rutas/rechazo.rutas.js';       // HU-15b · Dayanna
 import respuesta from './rutas/respuesta.rutas.js';   // HU-08  · Katia
 import operativa from './rutas/operativa.rutas.js';   // HU-12  · Katia
 import edicion from './rutas/edicion.rutas.js';       // HU-09  · Chris
+import contrato from './rutas/contrato.rutas.js';     // HU-11  · Katia
 import cuentas from './auth/cuentas.js';
 import { accesoComercial, soloAdmin } from './auth/roles.js';
 import { crearRutasAuth } from './auth/rutas.js';
@@ -37,8 +38,8 @@ app.use('/api/interno/equipos', protegerSesion(), ocupadas, equipos);
 app.use('/api/equipos', equipos);
 app.use('/api/codigos-postales', codigosPostales);
 // /web es pública; todo lo que va después de protegerSesion() pide haber iniciado sesión.
-app.use('/api/cotizaciones', solicitudes, comprobarOrigen, protegerSesion(), accesoComercial, panel, pdf, aprobaciones,
-  rechazo, respuesta, operativa, edicion, consultas);
+app.use('/api/cotizaciones', solicitudes, comprobarOrigen, protegerSesion(), accesoComercial, panel, pdf, contrato,
+  aprobaciones, rechazo, respuesta, operativa, edicion, consultas);
 
 // Las rutas de la API nunca deben devolver la página de React.
 app.use('/api', (req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));

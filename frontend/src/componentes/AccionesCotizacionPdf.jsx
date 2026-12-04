@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { enlaceWhatsApp } from '../logica/enlaceWhatsApp.js';
+import { descargarPdf } from '../logica/descargarPdf.js';
 import './accionesCotizacionPdf.css';
 
 export default function AccionesCotizacionPdf({ cotizacion }) {
@@ -16,24 +17,7 @@ export default function AccionesCotizacionPdf({ cotizacion }) {
     setDescargando(true);
     setError('');
     try {
-      // Fetch (en el mismo origen) incluye la cookie y permite mostrar un error si la sesión caducó.
-      const respuesta = await fetch(`/api/cotizaciones/${cotizacion.id}/pdf`, { credentials: 'same-origin' });
-      if (!respuesta.ok) {
-        if (respuesta.status === 401) window.dispatchEvent(new Event('sesion-expirada'));
-        const datos = await respuesta.json().catch(() => ({}));
-        throw new Error(datos.error || 'No se pudo generar el PDF.');
-      }
-      if (!respuesta.headers.get('content-type')?.includes('application/pdf')) {
-        throw new Error('El servidor no devolvió un PDF.');
-      }
-      const url = URL.createObjectURL(await respuesta.blob());
-      const enlace = document.createElement('a');
-      enlace.href = url;
-      enlace.download = `${String(cotizacion.folio).replace(/[^A-Za-z0-9-]/g, '')}.pdf`;
-      document.body.append(enlace);
-      enlace.click();
-      enlace.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      await descargarPdf(`/api/cotizaciones/${cotizacion.id}/pdf`, cotizacion.folio);
     } catch (fallo) {
       setError(fallo.message || 'No se pudo generar el PDF.');
     } finally {

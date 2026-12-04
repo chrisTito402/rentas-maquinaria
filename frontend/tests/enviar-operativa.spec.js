@@ -93,3 +93,26 @@ test('Frame 3d · la Aceptada también descarga su PDF, sin el botón de WhatsAp
   await expect(page.getByRole('link', { name: 'Enviar por WhatsApp' })).toHaveCount(0);
   await page.screenshot({ path: 'test-results/aceptada-pdf-escritorio.png', fullPage: true });
 });
+
+test('HU-11 · la Aceptada genera su contrato CTR en PDF', async ({ page }) => {
+  await preparar(page);
+  await page.route('**/api/cotizaciones/48/contrato', route => route.fulfill({
+    contentType: 'application/pdf',
+    headers: { 'Content-Disposition': 'attachment; filename="CTR-0048.pdf"' },
+    body: Buffer.from('%PDF-1.4\n%%EOF'),
+  }));
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/comercial/cotizaciones/48');
+  const descarga = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Generar contrato' }).click();
+  expect((await descarga).suggestedFilename()).toBe('CTR-0048.pdf');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/contrato-movil.png', fullPage: true });
+});
+
+test('HU-11 · el rol de solo consulta no ve «Generar contrato»', async ({ page }) => {
+  await preparar(page, { rol: 'consulta' });
+  await page.goto('/comercial/cotizaciones/48');
+  await expect(page.getByRole('heading', { name: /Cotización COT-0048/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Generar contrato' })).toHaveCount(0);
+});
