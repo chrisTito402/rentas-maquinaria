@@ -40,6 +40,7 @@ test('HU-15b · el administrador confirma el motivo y ve el rechazo al recargar 
   await expect(page.getByRole('region', { name: 'Motivo de rechazo' })).toContainText('No hay unidades para estas fechas.');
   await expect(page.getByRole('button', { name: 'Aprobar cotización' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Editar cotización' })).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/rechazo-escritorio.png', fullPage: true });
   expect(solicitudes).toEqual([{ motivo: 'No hay unidades para estas fechas.' }]);
   await page.reload();
   await expect(page.getByRole('region', { name: 'Motivo de rechazo' })).toContainText('No hay unidades para estas fechas.');
@@ -57,5 +58,6 @@ test('HU-15b · auxiliar y Aprobada no muestran rechazo; formulario cabe en móv
   await page.reload();
   await page.getByRole('button', { name: 'Rechazar cotización' }).click();
   await expect(page.getByRole('form', { name: 'Rechazar cotización' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/rechazo-movil.png', fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
