@@ -23,6 +23,9 @@ export const ZONAS_ENVIO = [
   { zona: 2, hastaKm: 80, tarifa: 1200 },
   { zona: 3, hastaKm: 150, tarifa: 2000 },
 ];
+// Retro del Sprint 2: teléfono que se ofrece cuando no entregamos en un municipio.
+// Es de prueba: se cambia aquí cuando la empresa dé el oficial.
+export const TELEFONO_CONTACTO = '6441234567';
 // Km aproximados al patio. Navojoa (zona 2) y Hermosillo (fuera de zona) los fijó
 // la retrospectiva del Sprint 1; los demás los confirma el PO.
 export const KM_MUNICIPIO = {

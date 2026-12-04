@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MUNICIPIOS } from '@compartido/constantes.js';
 import { calcularEnvio } from '@compartido/costos.js';
 import { dinero } from '@compartido/formato.js';
+import TelefonoContacto from './TelefonoContacto.jsx';
 
 const tarifa = (municipio) => {
   const envio = calcularEnvio(municipio, 1);
@@ -54,7 +55,7 @@ export default function ElegirMunicipio({ abierto, valor = '', accion = 'Guardar
             );
           })}
         </fieldset>
-        {fuera?.fueraDeZona && <p className="f-alerta f-alerta--error" role="alert">{fuera.motivo}</p>}
+        {fuera?.fueraDeZona && <p className="f-alerta f-alerta--error" role="alert">{fuera.motivo}<TelefonoContacto /></p>}
         <div className="dialogo__acciones">
           <button type="button" className="f-btn f-btn--secundario" onClick={onCerrar}>Cancelar</button>
           <button type="submit" className="f-btn f-btn--primario" disabled={!elegido || fuera?.fueraDeZona}>{accion}</button>

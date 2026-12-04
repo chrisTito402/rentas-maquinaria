@@ -5,7 +5,12 @@
 import { useRef, useState } from 'react';
 import { api } from '../api.js';
 import { MUNICIPIOS } from '@compartido/constantes.js';
+import { calcularEnvio } from '@compartido/costos.js';
+import TelefonoContacto from './TelefonoContacto.jsx';
 import './formularioCliente.css';
+
+// Retro del Sprint 2: la entrega se limita a los municipios donde sí llevamos equipo (sin los de fuera de zona).
+const ENTREGAMOS_EN = MUNICIPIOS.filter((m) => !calcularEnvio(m, 1).fueraDeZona);
 
 function Campo({ id, etiqueta, error, ayuda, children }) {
   return (
@@ -36,8 +41,8 @@ export default function FormularioCliente({ valores, errores = {}, onCambio }) {
     try {
       const datos = await api.get(`/codigos-postales/${codigoPostal}`);
       if (ultimo.current !== codigoPostal) return;   // ya escribió otro
-      if (!MUNICIPIOS.includes(datos.municipio)) {
-        setAvisoCp(`Es de ${datos.municipio}: todavía no entregamos ahí.`);
+      if (!ENTREGAMOS_EN.includes(datos.municipio)) {
+        setAvisoCp(<>Es de {datos.municipio}: todavía no entregamos ahí.<TelefonoContacto /></>);
         onCambio('municipio', '');
         return;
       }
@@ -99,7 +104,7 @@ export default function FormularioCliente({ valores, errores = {}, onCambio }) {
           ayuda={info ? 'Se llenó con tu código postal.' : undefined}>
           <select {...props('municipio')} disabled={Boolean(info)}>
             <option value="">Elige un municipio…</option>
-            {MUNICIPIOS.map((m) => <option key={m}>{m}</option>)}
+            {ENTREGAMOS_EN.map((m) => <option key={m}>{m}</option>)}
           </select>
         </Campo>
         <Campo id="colonia" etiqueta="Colonia" error={errores.colonia}>

@@ -11,7 +11,9 @@
 .comercial .bandeja__pestanas button[aria-pressed='true'] { background: var(--f-texto); color: var(--f-blanco); }
 .bandeja__busqueda { display: flex; flex-wrap: wrap; gap: 12px; }
 .bandeja__filtros .f-campo.bandeja__origen { width: 190px; }
-.bandeja__filtros .bandeja__origen select { min-height: 42px; padding: 8px 12px; font-size: 14px; }
+.bandeja__filtros .f-campo.bandeja__orden { width: 240px; }
+.bandeja__filtros .bandeja__origen select,
+.bandeja__filtros .bandeja__orden select { min-height: 42px; padding: 8px 12px; font-size: 14px; }
 .bandeja__vacio .f-btn { margin-top: 14px; }
 
 /* Roles: aviso para el auxiliar en el detalle de una cotización Pendiente */
