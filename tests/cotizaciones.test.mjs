@@ -474,6 +474,18 @@ const aprobadaEn = async (t, fechaInicio, fechaFin) => {
 };
 const apartada = async (folio) => (await rangosOcupados({ query }, 3)).some((rango) => rango.folio === folio);
 const responder = (id, respuesta) => pedir('POST', `/api/cotizaciones/${id}/respuesta`, { respuesta });
+// Simula que Operación ya apartó una unidad para la cotización; se borra al terminar la prueba.
+const unidadAsignada = async (t, cotizacionId) => {
+  const unidad = 'PRUEBA-' + randomBytes(4).toString('hex');
+  await query('INSERT INTO operacion_equipos (id, datos) VALUES ($1, $2)', [unidad, { id: unidad, state: 'apartado' }]);
+  await query('INSERT INTO operacion_rentas (id, equipo_id, datos) VALUES ($1, $1, $2)',
+    [unidad, { id: unidad, unit: unidad, cotizacionId, status: 'apartado' }]);
+  t.after(async () => {
+    await query('DELETE FROM operacion_rentas WHERE id = $1', [unidad]);
+    await query('DELETE FROM operacion_equipos WHERE id = $1', [unidad]);
+  });
+  return unidad;
+};
 
 test('HU-08 · Aceptada sigue apartando sus fechas y guarda cuándo respondió', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
@@ -545,14 +557,7 @@ test('HU-08 · el auxiliar también registra la respuesta del cliente', async (t
 test('HU-08 · con unidades ya asignadas por Operación no se liberan sus fechas', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
   const cotizacion = await aprobadaEn(t, '2027-06-17', '2027-06-19');
-  const unidad = 'PRUEBA-HU08-' + randomBytes(4).toString('hex');
-  await query('INSERT INTO operacion_equipos (id, datos) VALUES ($1, $2)', [unidad, { id: unidad, state: 'apartado' }]);
-  await query('INSERT INTO operacion_rentas (id, equipo_id, datos) VALUES ($1, $1, $2)',
-    [unidad, { id: unidad, unit: unidad, cotizacionId: cotizacion.id, status: 'apartado' }]);
-  t.after(async () => {
-    await query('DELETE FROM operacion_rentas WHERE id = $1', [unidad]);
-    await query('DELETE FROM operacion_equipos WHERE id = $1', [unidad]);
-  });
+  await unidadAsignada(t, cotizacion.id);
   const cambios = await responder(cotizacion.id, 'Cambios');
   assert.equal(cambios.status, 409);
   assert.match(cambios.datos.error, /Operación ya asignó/);
@@ -627,14 +632,7 @@ test('HU-12 · sin notas también se envía; solo Aceptadas, notas inválidas 40
 test('HU-12 · si Operación ya había asignado unidades, las notas llegan a esas rentas', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
   const cotizacion = await aprobadaEn(t, '2027-07-13', '2027-07-15');
-  const unidad = 'PRUEBA-HU12-' + randomBytes(4).toString('hex');
-  await query('INSERT INTO operacion_equipos (id, datos) VALUES ($1, $2)', [unidad, { id: unidad, state: 'apartado' }]);
-  await query('INSERT INTO operacion_rentas (id, equipo_id, datos) VALUES ($1, $1, $2)',
-    [unidad, { id: unidad, unit: unidad, cotizacionId: cotizacion.id, status: 'apartado' }]);
-  t.after(async () => {
-    await query('DELETE FROM operacion_rentas WHERE id = $1', [unidad]);
-    await query('DELETE FROM operacion_equipos WHERE id = $1', [unidad]);
-  });
+  const unidad = await unidadAsignada(t, cotizacion.id);
   assert.equal((await responder(cotizacion.id, 'Aceptada')).status, 200);
   assert.equal((await enviar(cotizacion.id, { notasEntrega: 'Se requiere operador certificado' })).status, 200);
   const { rows: [renta] } = await query('SELECT datos FROM operacion_rentas WHERE id = $1', [unidad]);
