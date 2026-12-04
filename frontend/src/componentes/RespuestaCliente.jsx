@@ -51,7 +51,7 @@ export default function RespuestaCliente({ cotizacion, onRespondida }) {
 
   function elegir(opcion) {
     if (opcion.aviso) setPorConfirmar(opcion);
-    else registrar(opcion.valor);
+    else void registrar(opcion.valor);
   }
 
   return (
@@ -73,7 +73,7 @@ export default function RespuestaCliente({ cotizacion, onRespondida }) {
       {error && <p className="f-alerta f-alerta--error" role="alert">{error}</p>}
 
       {porConfirmar && (
-        <div className="dialogo-fondo" onMouseDown={(e) => { if (e.target === e.currentTarget && !guardando) setPorConfirmar(null); }}>
+        <div className="dialogo-fondo">
           <div ref={dialogo} className="dialogo" role="alertdialog" aria-modal="true"
             aria-labelledby="titulo-confirmar-respuesta" aria-describedby="aviso-confirmar-respuesta">
             <span className="dialogo__asa" aria-hidden="true" />
@@ -83,7 +83,7 @@ export default function RespuestaCliente({ cotizacion, onRespondida }) {
               <button className="f-btn f-btn--secundario" type="button" onClick={() => setPorConfirmar(null)} disabled={guardando}>
                 Cancelar
               </button>
-              <button className="f-btn f-btn--primario" type="button" onClick={() => registrar(porConfirmar.valor)} disabled={guardando}>
+              <button className="f-btn f-btn--primario" type="button" onClick={() => void registrar(porConfirmar.valor)} disabled={guardando}>
                 {guardando ? 'Guardando…' : `Sí, ${porConfirmar.texto.toLowerCase()}`}
               </button>
             </div>

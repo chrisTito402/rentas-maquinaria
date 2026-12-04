@@ -52,7 +52,7 @@ export default function EnviarOperativa({ cotizacion, onEnviada }) {
   }
 
   return (
-    <form id="form-operativa" className="enviar-operativa" onSubmit={enviar}>
+    <form id="form-operativa" className="enviar-operativa" onSubmit={(e) => void enviar(e)}>
       <button className="f-btn f-btn--primario" type="submit" disabled={enviando}>
         {enviando ? 'Enviando…' : 'Enviar a operativa'}
       </button>
