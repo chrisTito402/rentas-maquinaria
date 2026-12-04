@@ -15,7 +15,7 @@ r.get('/:id/pdf', async (req, res) => {
   if (!Number.isSafeInteger(id) || id < 1) throw errorHttp(400, 'Id de cotización inválido');
   const { rows: [cotizacion] } = await query(
     `SELECT c.folio, c.estado, c.origen, c.notas, c.subtotal, c.envio, c.iva, c.total,
-            c.creada_en AS "creadaEn",
+            c.creada_en AS "creadaEn", c.respondida_en AS "respondidaEn",
             json_build_object('nombre', cl.nombre, 'telefono', cl.telefono, 'correo', cl.correo,
                               'empresa', cl.empresa, 'municipio', cl.municipio, 'direccion', cl.direccion,
                               'codigoPostal', cl.codigo_postal, 'colonia', cl.colonia) AS cliente
@@ -25,7 +25,10 @@ r.get('/:id/pdf', async (req, res) => {
     [id],
   );
   if (!cotizacion) throw errorHttp(404, 'Cotización no encontrada');
-  if (cotizacion.estado !== 'Aprobada') throw errorHttp(409, 'Solo se genera el PDF de cotizaciones Aprobadas.');
+  // Frame 3d: la Aceptada también se puede descargar.
+  if (!['Aprobada', 'Aceptada'].includes(cotizacion.estado)) {
+    throw errorHttp(409, 'Solo se genera el PDF de cotizaciones Aprobadas o Aceptadas.');
+  }
   const { rows: lineas } = await query(
     `SELECT e.nombre AS equipo, ce.cantidad, ce.fecha_inicio AS "fechaInicio",
             ce.fecha_fin AS "fechaFin", ce.dias, ce.tarifa_dia AS "tarifaDia", ce.importe

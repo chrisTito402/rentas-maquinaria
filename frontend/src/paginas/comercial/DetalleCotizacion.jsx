@@ -217,6 +217,8 @@ export default function DetalleCotizacion() {
           )}
           {cot.estado === 'Aprobada' && puedeDescargarPdf && <AccionesCotizacionPdf cotizacion={cot} />}
           {puedeDescargarPdf && <EnviarOperativa key={`operativa-${cot.id}`} cotizacion={cot} onEnviada={alEnviar} />}
+          {/* Frame 3d: la Aceptada también descarga su PDF, debajo de «Enviar a operativa» */}
+          {cot.estado === 'Aceptada' && puedeDescargarPdf && <AccionesCotizacionPdf cotizacion={cot} />}
         </div>
       </div>
     </>
