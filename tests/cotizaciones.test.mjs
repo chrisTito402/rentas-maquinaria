@@ -5,6 +5,7 @@ import { app } from '../backend/src/app.js';
 import { query, pool } from '../backend/src/db.js';
 import { listarEquipos } from '../backend/src/catalogo.js';
 import { rangosOcupados } from '../backend/src/rutas/ocupadas.rutas.js';
+import { validarYCalcular, actualizarCotizacion } from '../backend/src/cotizacion.js';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { cifrarUsuario, indiceUsuario, hashContrasena } from '../backend/src/auth/credenciales.js';
@@ -427,4 +428,37 @@ test('A1 · una Aprobada con unidades ya asignadas por Operación no vence', asy
     await query('DELETE FROM operacion_equipos WHERE id = $1', [unidad]);
   });
   assert.equal(await estadoDe(cotizacion.id), 'Aprobada');
+});
+
+test('BASE Sprint 3 · el arranque agrega las 4 columnas de seguimiento sin borrar datos', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const antes = (await query('SELECT COUNT(*) AS n FROM cotizaciones')).rows[0].n;
+  const arranque = await readFile(new URL('../backend/db/arranque.sql', import.meta.url), 'utf8');
+  await query(arranque);
+  await query(arranque);   // se puede correr las veces que sea
+  const { rows } = await query(
+    `SELECT column_name FROM information_schema.columns
+      WHERE table_name = 'cotizaciones'
+        AND column_name IN ('motivo_rechazo', 'respondida_en', 'enviada_operativa_en', 'actualizada_en')`);
+  assert.equal(rows.length, 4);
+  assert.equal((await query('SELECT COUNT(*) AS n FROM cotizaciones')).rows[0].n, antes);
+});
+
+test('BASE Sprint 3 · validarYCalcular calcula sin guardar nada', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const db = await pool.connect();
+  try {
+    const antes = (await db.query('SELECT COUNT(*) AS n FROM cotizaciones')).rows[0].n;
+    const { cliente, lineas, costos } = await validarYCalcular(db, solicitud, { origen: 'Web' });
+    assert.equal(cliente.nombre, solicitud.cliente.nombre);
+    assert.equal(lineas.length, 1);
+    assert.ok(costos.total > 0);
+    assert.equal((await db.query('SELECT COUNT(*) AS n FROM cotizaciones')).rows[0].n, antes);
+  } finally {
+    db.release();
+  }
+});
+
+test('BASE Sprint 3 · editar responde 501 hasta HU-09', async () => {
+  await assert.rejects(actualizarCotizacion(1, solicitud), { status: 501 });
 });
