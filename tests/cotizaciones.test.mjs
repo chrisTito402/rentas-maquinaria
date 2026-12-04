@@ -337,8 +337,59 @@ test('Roles · el auxiliar no puede aprobar (403) y la cotización sigue Pendien
   assert.equal(sesion.usuario.rol, 'auxiliar');
   assert.equal((await comoAuxiliar('GET', '/api/cotizaciones')).status, 200);          // sí puede consultar
   assert.equal((await comoAuxiliar('PATCH', `/api/cotizaciones/${creada.datos.id}/aprobar`)).status, 403);
+  assert.equal((await comoAuxiliar('POST', `/api/cotizaciones/${creada.datos.id}/rechazar`)).status, 403);
   const { rows } = await query('SELECT estado FROM cotizaciones WHERE id = $1', [creada.datos.id]);
   assert.equal(rows[0].estado, 'Pendiente');
+});
+
+test('HU-15b · rechazo requiere sesión, id válido y motivo no vacío', async (t) => {
+  const ruta = '/api/cotizaciones/1/rechazar';
+  const sinSesion = await fetch(origen + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ motivo: 'No procede' }) });
+  assert.equal(sinSesion.status, 401);
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  assert.equal((await pedir('POST', '/api/cotizaciones/abc/rechazar', { motivo: 'No procede' })).status, 404);
+  assert.equal((await pedir('POST', '/api/cotizaciones/999999/rechazar', { motivo: 'No procede' })).status, 404);
+  const creada = await pedir('POST', '/api/cotizaciones/web', solicitud);
+  t.after(() => borrarCotizacion(creada.datos.id));
+  const suRuta = `/api/cotizaciones/${creada.datos.id}/rechazar`;
+  for (const motivo of ['', '  ', 'x'.repeat(501), 123]) {
+    const respuesta = await pedir('POST', suRuta, { motivo });
+    assert.equal(respuesta.status, 400);
+  }
+  assert.equal((await pedir('GET', `/api/cotizaciones/${creada.datos.id}`)).datos.estado, 'Pendiente');
+});
+
+test('HU-15b · rechazar conserva el motivo y no permite aprobar ni rechazar dos veces', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const creada = await pedir('POST', '/api/cotizaciones/web', solicitud);
+  t.after(() => borrarCotizacion(creada.datos.id));
+  const ruta = `/api/cotizaciones/${creada.datos.id}`;
+  const respuesta = await pedir('POST', `${ruta}/rechazar`, { motivo: '  El equipo solicitado requiere revisión.  ' });
+  assert.equal(respuesta.status, 200);
+  assert.equal(respuesta.datos.estado, 'Rechazada');
+  assert.equal(respuesta.datos.folio, creada.datos.folio);
+  assert.equal(respuesta.datos.motivoRechazo, 'El equipo solicitado requiere revisión.');
+  const { datos: detalle } = await pedir('GET', ruta);
+  assert.equal(detalle.motivoRechazo, respuesta.datos.motivoRechazo);
+  assert.equal(detalle.estado, 'Rechazada');
+  assert.equal((await pedir('POST', `${ruta}/rechazar`, { motivo: 'Otro motivo' })).status, 409);
+  assert.equal((await pedir('PATCH', `${ruta}/aprobar`)).status, 409);
+  const { datos: lista } = await pedir('GET', '/api/cotizaciones?estado=Rechazada');
+  assert.ok(lista.some((c) => c.id === creada.datos.id));
+});
+
+test('HU-15b · no se rechaza una cotización Aprobada ni una vencida', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const creada = await pedir('POST', '/api/cotizaciones/web', solicitud);
+  t.after(() => borrarCotizacion(creada.datos.id));
+  const ruta = `/api/cotizaciones/${creada.datos.id}/rechazar`;
+  assert.equal((await pedir('PATCH', `/api/cotizaciones/${creada.datos.id}/aprobar`)).status, 200);
+  assert.equal((await pedir('POST', ruta, { motivo: 'Ya no procede' })).status, 409);
+  const vencida = await pedir('POST', '/api/cotizaciones/web', solicitud);
+  t.after(() => borrarCotizacion(vencida.datos.id));
+  await query("UPDATE cotizaciones SET creada_en = NOW() - INTERVAL '20 days' WHERE id = $1", [vencida.datos.id]);
+  assert.equal((await pedir('POST', `/api/cotizaciones/${vencida.datos.id}/rechazar`, { motivo: 'Ya venció' })).status, 409);
+  assert.equal((await pedir('GET', `/api/cotizaciones/${vencida.datos.id}`)).datos.estado, 'Vencida');
 });
 
 // A4 · Código postal (con el catálogo cargado con npm run cp:cargar)

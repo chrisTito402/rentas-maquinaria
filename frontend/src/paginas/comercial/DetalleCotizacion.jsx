@@ -1,11 +1,12 @@
 // Dueños: Katia · HU-10 Consultar cotizaciones (KAN-19) · Héctor · HU-15a Aprobar cotización (KAN-15)
 // Diseño: frames «2 · Detalle de solicitud», «3a · Confirmación: aprobada» y «3c · Aprobada: PDF y respuesta del cliente».
-// Katia · HU-08: respuesta del cliente (RespuestaCliente). Rechazar con motivo es HU-15b; el PDF es HU-07.
+// Katia · HU-08: respuesta del cliente (RespuestaCliente). HU-15b: rechazo con motivo; PDF HU-07.
 // Katia · HU-12: frame «3d · Aceptada: enviar a operativa» (EnviarOperativa).
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../../api.js';
 import BotonAprobar from '../../componentes/BotonAprobar.jsx';
+import BotonRechazar from '../../componentes/BotonRechazar.jsx';
 import { useSesion } from '../../auth/Sesion.jsx';
 import IconoCheck from '../../componentes/IconoCheck.jsx';
 import { EstadoCotizacion } from './Cotizaciones.jsx';
@@ -131,6 +132,12 @@ export default function DetalleCotizacion() {
         </p>
       )}
       {avisoRespuesta && <p className="f-alerta f-alerta--exito" role="status" style={{ marginBottom: 16 }}>{avisoRespuesta}</p>}
+      {cot.estado === 'Rechazada' && cot.motivoRechazo && (
+        <section className="f-alerta detalle-rechazo" aria-label="Motivo de rechazo">
+          <strong>Cotización rechazada</strong>
+          <p>Motivo: {cot.motivoRechazo}</p>
+        </section>
+      )}
       {cot.estado === 'Aprobada' && (
         <p className="f-alerta" role="status" style={{ marginBottom: 16 }}>
           Esperando respuesta del cliente. Si acepta, registra su respuesta y prepara el contrato antes de enviarlo a Operación.
@@ -232,6 +239,10 @@ export default function DetalleCotizacion() {
           {cot.estado === 'Pendiente' && usuario?.rol === 'admin' && (
             <div className="detalle-acciones">
               <BotonAprobar key={cot.id} cotizacion={cot} onAprobada={(r) => { setCot((actual) => ({ ...actual, estado: r.estado, aprobadaEn: r.aprobadaEn })); setAprobadaAhora(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+              <BotonRechazar key={`rechazar-${cot.id}`} cotizacion={cot} onRechazada={(r) => {
+                setCot((actual) => ({ ...actual, estado: r.estado, motivoRechazo: r.motivoRechazo }));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }} />
             </div>
           )}
           {cot.estado === 'Pendiente' && usuario?.rol !== 'admin' && (
