@@ -638,3 +638,29 @@ test('HU-12 · si Operación ya había asignado unidades, las notas llegan a esa
   const { rows: [renta] } = await query('SELECT datos FROM operacion_rentas WHERE id = $1', [unidad]);
   assert.equal(renta.datos.deliveryNotes, 'Se requiere operador certificado');
 });
+
+// Retro del Sprint 2 · ordenar la lista de cotizaciones
+test('Retro Sprint 2 · la lista se ordena por total, antigüedad o cliente; un orden desconocido es 400', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const porTotal = await pedir('GET', '/api/cotizaciones?orden=total');
+  assert.equal(porTotal.status, 200);
+  const totales = porTotal.datos.map((c) => Number(c.total));
+  assert.deepEqual(totales, [...totales].sort((a, b) => b - a));
+
+  const recientes = (await pedir('GET', '/api/cotizaciones')).datos.map((c) => c.id);
+  const antiguas = (await pedir('GET', '/api/cotizaciones?orden=antiguas')).datos.map((c) => c.id);
+  assert.deepEqual(antiguas, [...recientes].reverse());
+
+  // dos clientes de prueba: «zeta» se capturó primero, pero por nombre va después de «alfa»
+  for (const empresa of ['Zeta Orden Prueba', 'alfa Orden Prueba']) {
+    const creada = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, cliente: { ...solicitud.cliente, empresa } });
+    assert.equal(creada.status, 201);
+    t.after(() => borrarCotizacion(creada.datos.id));
+  }
+  const porCliente = (await pedir('GET', '/api/cotizaciones?orden=cliente&q=Orden Prueba')).datos.map((c) => c.empresa);
+  assert.deepEqual(porCliente, ['alfa Orden Prueba', 'Zeta Orden Prueba']);
+
+  assert.equal((await pedir('GET', '/api/cotizaciones?orden=renta')).status, 200);
+  assert.equal((await pedir('GET', '/api/cotizaciones?orden=id;DROP')).status, 400);
+  assert.equal((await pedir('GET', '/api/cotizaciones?orden=toString')).status, 400);
+});

@@ -6,6 +6,7 @@
 // Diseño: desglose de «2 · Detalle del equipo», «2c · Detalle sin municipio» y «3 · Solicitud de cotización».
 import { calcularCostos } from '@compartido/costos.js';
 import { dinero } from '@compartido/formato.js';
+import TelefonoContacto from './TelefonoContacto.jsx';
 
 export default function DesgloseCostos({ lineas = [], detalle = false, municipio, onElegirMunicipio }) {
   const conEnvio = municipio !== undefined;
@@ -39,7 +40,7 @@ export default function DesgloseCostos({ lineas = [], detalle = false, municipio
         </div>
       )}
       {conEnvio && costos.fueraDeZona && (
-        <p className="f-alerta f-alerta--error" role="alert">{costos.motivo}</p>
+        <p className="f-alerta f-alerta--error" role="alert">{costos.motivo}<TelefonoContacto /></p>
       )}
       <div className="f-desglose__fila"><span>IVA (16 %)</span><strong>{dinero(costos.iva)}</strong></div>
       <div className="f-desglose__total">
