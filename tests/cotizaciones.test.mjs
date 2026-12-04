@@ -11,6 +11,8 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { cifrarUsuario, indiceUsuario, hashContrasena } from '../backend/src/auth/credenciales.js';
 import { hashToken, nombreCookie } from '../backend/src/auth/sesion.js';
+import { hoyMx } from '../compartido/fechas.js';
+import { fecha } from '../compartido/formato.js';
 
 // Pruebas de la API comercial: HU-01a, HU-04, HU-14a y HU-15a.
 // Las que guardan datos usan la base de backend/.env y borran lo que crean.
@@ -53,13 +55,19 @@ const pedir = async (metodo, ruta, cuerpo) => {
   return { status: respuesta.status, datos: await respuesta.json() };
 };
 
+const enDias = (dias) => {
+  const dia = new Date(`${hoyMx()}T12:00:00Z`);
+  dia.setUTCDate(dia.getUTCDate() + dias);
+  return dia.toISOString().slice(0, 10);
+};
+
 const solicitud = {
   cliente: {
     nombre: 'Prueba Automática', telefono: '6441234567', correo: 'prueba@correo.com',
     empresa: '', municipio: 'Cajeme', direccion: 'Calle de prueba 1', codigoPostal: '85000', colonia: 'Ciudad Obregón Centro',
   },
   notas: 'Creada por npm test',
-  lineas: [{ equipoId: 1, cantidad: 1, fechaInicio: '2026-12-01', fechaFin: '2026-12-03' }],
+  lineas: [{ equipoId: 1, cantidad: 1, fechaInicio: enDias(35), fechaFin: enDias(37) }],
 };
 
 // HU-14a · sin base: la solicitud se valida antes de guardar
@@ -80,12 +88,20 @@ test('HU-14a · rechaza cantidades fuera de 1 a 20, fechas al revés y notas de 
   const linea = solicitud.lineas[0];
   const casos = [
     { ...solicitud, lineas: [{ ...linea, cantidad: 21 }] },
-    { ...solicitud, lineas: [{ ...linea, fechaInicio: '2026-12-05', fechaFin: '2026-12-01' }] },
+    { ...solicitud, lineas: [{ ...linea, fechaInicio: enDias(39), fechaFin: enDias(35) }] },
     { ...solicitud, notas: 'a'.repeat(501) },
   ];
   for (const caso of casos) {
     assert.equal((await pedir('POST', '/api/cotizaciones/web', caso)).status, 400);
   }
+});
+
+test('HU-02b · el servidor rechaza una fecha de inicio pasada sin consultar la base', async () => {
+  const { status, datos } = await pedir('POST', '/api/cotizaciones/web', {
+    ...solicitud, lineas: [{ ...solicitud.lineas[0], fechaInicio: enDias(-1), fechaFin: enDias(2) }],
+  });
+  assert.equal(status, 400);
+  assert.match(datos.error, /fecha de inicio.*ya pasó/i);
 });
 
 test('HU-04 y HU-15a · un id inválido responde 404', async () => {
@@ -114,6 +130,14 @@ test('HU-01a y HU-01b · el catálogo público muestra la foto y reserva la disp
   const { rows: [guardado] } = await query('SELECT foto, disponible FROM equipos WHERE id = $1', [datos[0].id]);
   assert.equal(datos[0].foto, guardado.foto);
   assert.ok(!('disponible' in datos[0]));
+});
+
+test('HU-03 · el catálogo interno muestra disponibilidad y admite el filtro combinado', async (t) => {
+  if (!hayBase) return t.skip('sin PostgreSQL');
+  const { status, datos } = await pedir('GET', `/api/interno/equipos?tipo=Montacargas&desde=${enDias(120)}&hasta=${enDias(121)}&disponibles=1`);
+  assert.equal(status, 200);
+  assert.ok(Array.isArray(datos));
+  assert.ok(datos.every((e) => e.tipo === 'Montacargas' && e.disponible));
 });
 
 test('HU-04 · la ficha trae características y un equipo que no existe da 404', async (t) => {
@@ -183,35 +207,37 @@ const lineaEn = (fechaInicio, fechaFin) => ({ equipoId: 3, cantidad: 1, fechaIni
 
 test('HU-02a · al aprobar se apartan las fechas y el cliente puede solicitar fechas que requieren revisión interna', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
-  const primera = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-03-10', '2027-03-12')] });
+  const inicio = enDias(90);
+  const fin = enDias(92);
+  const primera = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn(inicio, fin)] });
   assert.equal(primera.status, 201);
   t.after(() => borrarCotizacion(primera.datos.id));
 
   // Pendiente todavía no aparta
-  assert.deepEqual((await pedir('GET', '/api/interno/equipos/3/ocupadas')).datos.filter((o) => o.inicio.startsWith('2027-03')), []);
+  assert.ok(!(await pedir('GET', '/api/interno/equipos/3/ocupadas')).datos.some((o) => o.inicio === inicio));
 
   assert.equal((await pedir('PATCH', `/api/cotizaciones/${primera.datos.id}/aprobar`)).status, 200);
   const ocupadas = (await pedir('GET', '/api/interno/equipos/3/ocupadas')).datos;
-  assert.ok(ocupadas.some((o) => o.inicio === '2027-03-10' && o.fin === '2027-03-12'));
+  assert.ok(ocupadas.some((o) => o.inicio === inicio && o.fin === fin));
 
-  const choca = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-03-12', '2027-03-14')] });
+  const choca = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn(fin, enDias(94))] });
   assert.equal(choca.status, 201);
   t.after(() => borrarCotizacion(choca.datos.id));
 
-  const libre = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-03-13', '2027-03-15')] });
+  const libre = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn(enDias(93), enDias(95))] });
   assert.equal(libre.status, 201);
   t.after(() => borrarCotizacion(libre.datos.id));
 });
 
 test('HU-02a · no se aprueba una cotización cuyas fechas ya están apartadas', async (t) => {
   if (!hayBase) return t.skip('sin PostgreSQL');
-  const a = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-04-01', '2027-04-03')] });
-  const b = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn('2027-04-03', '2027-04-05')] });
+  const a = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn(enDias(110), enDias(112))] });
+  const b = await pedir('POST', '/api/cotizaciones/web', { ...solicitud, lineas: [lineaEn(enDias(112), enDias(114))] });
   t.after(async () => { await borrarCotizacion(a.datos.id); await borrarCotizacion(b.datos.id); });
   assert.equal((await pedir('PATCH', `/api/cotizaciones/${a.datos.id}/aprobar`)).status, 200);
   const segunda = await pedir('PATCH', `/api/cotizaciones/${b.datos.id}/aprobar`);
   assert.equal(segunda.status, 409);
-  assert.match(segunda.datos.error, /ya está rentado del 01\/04\/2027 al 03\/04\/2027/);
+  assert.ok(segunda.datos.error.includes(`ya está rentado del ${fecha(enDias(110))} al ${fecha(enDias(112))}`));
   const { rows } = await query('SELECT estado FROM cotizaciones WHERE id = $1', [b.datos.id]);
   assert.equal(rows[0].estado, 'Pendiente');
 });

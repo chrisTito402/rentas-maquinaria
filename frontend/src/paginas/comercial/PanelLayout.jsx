@@ -21,6 +21,7 @@ export default function PanelLayout() {
   }
   const { pathname } = useLocation();
   const cotizaciones = pathname.startsWith('/comercial/cotizaciones');
+  const catalogo = pathname === '/comercial/catalogo';
   const operacion = pathname.startsWith('/comercial/operacion') || pathname.startsWith('/comercial/rentas/');
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [pathname]);
 
@@ -33,6 +34,7 @@ export default function PanelLayout() {
         </Link>
         <nav aria-label="Secciones">
           <NavLink to="/comercial/inicio">Inicio</NavLink>
+          <NavLink to="/comercial/catalogo">Catálogo interno</NavLink>
           <NavLink to="/comercial/cotizaciones">Cotizaciones</NavLink>
           <NavLink to="/comercial/operacion" className={operacion ? 'active' : undefined} aria-current={operacion ? 'page' : undefined}>Operación</NavLink>
           <NavLink to="/comercial/inventario">Inventario</NavLink>
@@ -48,7 +50,7 @@ export default function PanelLayout() {
         </div>
       </aside>
       <main className="comercial-principal">
-        {cotizaciones ? <Outlet /> : <div className="operacion gestion comercial-operacion"><Outlet /></div>}
+        {cotizaciones || catalogo ? <Outlet /> : <div className="operacion gestion comercial-operacion"><Outlet /></div>}
       </main>
     </div>
   );
